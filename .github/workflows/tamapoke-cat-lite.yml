@@ -1,10 +1,12 @@
-name: TamaPoke Cat Lite footprint
+name: TamaPoke Cat Lite
 
 on:
   push:
     paths:
       - hardware/tamapoke-cat-lite/**
       - .github/workflows/tamapoke-cat-lite.yml
+
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,9 +17,10 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        ota: [enabled, removed]
+        ota: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["removed"]' || '["enabled","removed"]') }}
     env:
       CAT_OTA: ${{ matrix.ota }}
+      CAT_RELEASE: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v5
       - uses: arduino/setup-arduino-cli@v2
@@ -36,12 +39,69 @@ jobs:
           if [[ "$CAT_OTA" == removed ]]; then args+=(--no-ota); fi
           python hardware/tamapoke-cat-lite/prepare.py "$checkout" "${args[@]}"
           flags='-D USER_SETUP_LOADED -D ST7789_DRIVER -D TFT_RGB_ORDER=TFT_BGR -D USE_HSPI_PORT -D TFT_WIDTH=240 -D TFT_HEIGHT=320 -D TFT_MISO=12 -D TFT_MOSI=13 -D TFT_SCLK=14 -D TFT_CS=15 -D TFT_DC=2 -D TFT_RST=-1 -D TFT_BL=27 -D TFT_BACKLIGHT_ON=HIGH -D TFT_INVERSION_OFF -D SPI_FREQUENCY=40000000'
-          # The temporary diagnostic partition permits measuring oversize images.
-          # Nothing from this workflow is published as deployable firmware.
-          arduino-cli compile --fqbn 'esp32:esp32:esp32:FlashSize=4M,PartitionScheme=huge_app' \
+          scheme=huge_app
+          if [[ "$CAT_RELEASE" == true ]]; then scheme=default; fi
+          arduino-cli compile --fqbn "esp32:esp32:esp32:FlashSize=4M,PartitionScheme=$scheme" \
             --build-property "compiler.cpp.extra_flags=$flags" \
             --output-dir "$RUNNER_TEMP/cat-lite" "$checkout"
           size=$(stat -c %s "$RUNNER_TEMP/cat-lite/TamaPoke.ino.bin")
           slot=$((0x140000))
           printf 'OTA: %s\nCat ESP32 image: %s bytes\nCat OTA slot: %s bytes\nOTA headroom: %s bytes\n' \
             "$CAT_OTA" "$size" "$slot" "$((slot - size))" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Package the no-OTA image for the existing Cat updater
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          build="$RUNNER_TEMP/cat-lite"
+          mkdir -p named-images
+          cp "$build/TamaPoke.ino.bin" named-images/firmware.bin
+          cp "$build/TamaPoke.ino.bootloader.bin" named-images/bootloader.bin
+          cp "$build/TamaPoke.ino.partitions.bin" named-images/partitions.bin
+          python scripts/package-esp32-firmware.py --build named-images --target cyd-cat \
+            --boot-app "$HOME/.arduino15/packages/esp32/hardware/esp32/3.3.10/tools/partitions/boot_app0.bin" \
+            --output firmware-package --sha "$GITHUB_SHA"
+          curl --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/espressif/arduino-esp32/2.0.17/tools/espota.py \
+            -o firmware-package/espota.py
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: tamapoke-cat-lite-${{ github.sha }}
+          path: firmware-package/
+          if-no-files-found: error
+
+  deploy:
+    needs: measure
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, m920]
+    environment: infrastructure
+    timeout-minutes: 10
+    concurrency:
+      group: esp32-usb-deployment
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: tamapoke-cat-lite-${{ github.sha }}
+          path: firmware-package
+      - name: Install Cat Lite using Cat’s existing OTA listener
+        env:
+          CYD_OTA_HOST: ${{ vars.CYD_CAT_OTA_HOST }}
+          CYD_OTA_KEY: ${{ secrets.CYD_CAT_OTA_KEY }}
+        run: |
+          set -euo pipefail
+          : "${CYD_OTA_HOST:?Set the Cat CYD OTA host}"
+          : "${CYD_OTA_KEY:?Set the Cat CYD OTA key}"
+          ping -c 1 -W 2 "$CYD_OTA_HOST" >/dev/null || true
+          ip -4 neigh show to "$CYD_OTA_HOST" | grep -Fqi 'lladdr 68:09:47:85:8e:cc ' || {
+            echo "The configured OTA host does not match Cat's MAC." >&2
+            exit 1
+          }
+          docker build -f hardware/esp32-monitor/deploy/Dockerfile -t "homelab-cat-lite-flasher:$GITHUB_SHA" .
+          docker run --rm --read-only --network host \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --env CYD_OTA_HOST --env CYD_OTA_KEY \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/firmware-package,target=/firmware,readonly" \
+            "homelab-cat-lite-flasher:$GITHUB_SHA" --target cyd-cat --sha "$GITHUB_SHA" --ota
