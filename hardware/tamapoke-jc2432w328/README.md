@@ -8,8 +8,7 @@ Ant uses the CST820 capacitive profile, identified by the populated TP-C connect
 
 The port applies to a pinned upstream TamaPoke checkout. Its 640 by 480
 logical canvas maps to all 320 by 240 pixels of the landscape ST7789.
-The packed RGB444 framebuffer uses 112.5 KiB of internal RAM and is sent
-to the panel in four-row RGB565 strips. The two build environments cover CST820 capacitive touch and XPT2046
+The RGB332 framebuffer uses 75 KiB of internal RAM. TFT_eSPI converts it to RGB565 as it sends each row to the panel. The two build environments cover CST820 capacitive touch and XPT2046
 resistive touch. Resistive raw touch bounds are initial estimates and need
 calibration on hardware.
 
