@@ -1,0 +1,38 @@
+name: TamaPoke Cat Lite footprint
+
+on:
+  push:
+    paths:
+      - hardware/tamapoke-cat-lite/**
+      - .github/workflows/tamapoke-cat-lite.yml
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install the fork's pinned toolchain
+        run: |
+          arduino-cli config init --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.10
+          arduino-cli lib install "GFX Library for Arduino@1.6.9" SensorLib@0.5.1 XPowersLib@0.3.3 U8g2@2.36.19 ArduinoJson@7.4.3
+      - name: Measure released and reduced builds on the original hardware target
+        shell: bash
+        run: |
+          set -euo pipefail
+          checkout="$RUNNER_TEMP/TamaPoke"
+          profile=hardware/tamapoke-cat-lite/prepare.py
+          python "$profile" "$checkout"
+          python "$profile" "$checkout"
+          arduino-cli compile --fqbn 'esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB' \
+            --output-dir "$RUNNER_TEMP/cat-lite" "$checkout"
+          baseline=$(stat -c %s "$checkout/web/firmware/tamapoke.bin")
+          reduced=$(stat -c %s "$RUNNER_TEMP/cat-lite/TamaPoke.ino.bin")
+          printf 'Published S3 image: %s bytes\nReduced S3 image: %s bytes\nDifference: %s bytes\nCat OTA slot: %s bytes\n' \
+            "$baseline" "$reduced" "$((baseline - reduced))" "$((0x140000))" | tee -a "$GITHUB_STEP_SUMMARY"
