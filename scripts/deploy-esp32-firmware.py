@@ -31,7 +31,7 @@ def validate_artifact(directory, expected_sha, target='cyd'):
         raise ValueError('Artifact does not match this commit and board profile')
     images = manifest.get('images', [])
     if not isinstance(images, list) or len(images) != len(board.parts):
-        raise ValueError('Expected exactly four flash images')
+        raise ValueError(f'Expected exactly {len(board.parts)} flash images')
     flash_args = []
     for image, (name, offset, limit) in zip(images, board.parts):
         if image.get('file') != name or image.get('offset') != offset:
@@ -167,11 +167,14 @@ def deploy(directory, backup_root, port, expected_mac, sha, target='cyd', ota_ke
         record_path.write_text(json.dumps(record, indent=2) + '\n')
         try:
             print(f'Flashing commit {sha}; NVS is outside all write ranges.', flush=True)
-            flash_options = () if native_usb else (
+            flash_options = () if native_usb or target == 'cat-lite' else (
                 '--flash-mode', 'dio', '--flash-freq', '40m', '--flash-size', '4MB',
             )
             tool(port, 'write-flash', *flash_options, *flash_args)
-            tool(port, 'verify-flash', *flash_args)
+            # The existing bootloader can update the OTA selector after reset.
+            # esptool checks both writes; explicitly read-verify the app again.
+            verify_args = flash_args[2:] if target == 'cat-lite' else flash_args
+            tool(port, 'verify-flash', *verify_args)
             if native_usb:
                 check_boot(port, native_usb=True)
             elif target == 'cat-lite':

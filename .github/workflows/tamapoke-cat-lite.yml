@@ -65,8 +65,6 @@ jobs:
           build="$RUNNER_TEMP/cat-lite"
           mkdir -p named-images
           cp "$build/TamaPoke.ino.bin" named-images/firmware.bin
-          cp "$build/TamaPoke.ino.bootloader.bin" named-images/bootloader.bin
-          cp "$build/TamaPoke.ino.partitions.bin" named-images/partitions.bin
           python scripts/package-esp32-firmware.py --build named-images --target cat-lite \
             --boot-app "$HOME/.arduino15/packages/esp32/hardware/esp32/3.3.10/tools/partitions/boot_app0.bin" \
             --output firmware-package --sha "$GITHUB_SHA"
