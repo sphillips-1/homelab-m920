@@ -40,9 +40,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
     parser.add_argument("--cat", action="store_true", help="apply the ESP32 Cat hardware port to a fresh checkout")
+    parser.add_argument("--no-ota", action="store_true", help="omit the Cat Wi-Fi and OTA services for size measurement")
     args = parser.parse_args()
+    if args.no_ota and not args.cat:
+        parser.error("--no-ota requires --cat")
     checkout = args.checkout.resolve()
     prepare(checkout)
     if args.cat:
         from cat_board import configure
-        configure(checkout)
+        configure(checkout, ota=not args.no_ota)

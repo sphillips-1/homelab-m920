@@ -6,7 +6,7 @@ import shutil
 HERE = Path(__file__).resolve().parent
 
 
-def configure(checkout):
+def configure(checkout, ota=True):
     def edit(name, old, new):
         path = checkout / name
         text = path.read_text(encoding="utf-8")
@@ -153,6 +153,10 @@ const uint8_t *SdThumbs::get(int16_t dex) const {
             path.write_text(text.replace("#include <SD.h>", "#include <SD.h>\n#include <SPI.h>"), encoding="utf-8")
 
     source = checkout / "wifisync.cpp"
+    if not ota:
+        with source.open("a", encoding="utf-8") as file:
+            file.write("\nvoid catOtaLoop() {}\n")
+        return
     text = source.read_text(encoding="utf-8").replace('#include "wifisync.h"', '''#include "wifisync.h"
 #include "cyd_ota.h"
 void catOtaLoop() { cydOta::serviceOta(WiFi.status() == WL_CONNECTED, false); }''')

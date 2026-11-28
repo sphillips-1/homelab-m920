@@ -13,6 +13,11 @@ jobs:
   measure:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      matrix:
+        ota: [enabled, removed]
+    env:
+      CAT_OTA: ${{ matrix.ota }}
     steps:
       - uses: actions/checkout@v5
       - uses: arduino/setup-arduino-cli@v2
@@ -27,7 +32,9 @@ jobs:
         run: |
           set -euo pipefail
           checkout="$RUNNER_TEMP/TamaPoke"
-          python hardware/tamapoke-cat-lite/prepare.py "$checkout" --cat
+          args=(--cat)
+          if [[ "$CAT_OTA" == removed ]]; then args+=(--no-ota); fi
+          python hardware/tamapoke-cat-lite/prepare.py "$checkout" "${args[@]}"
           flags='-D USER_SETUP_LOADED -D ST7789_DRIVER -D TFT_RGB_ORDER=TFT_BGR -D USE_HSPI_PORT -D TFT_WIDTH=240 -D TFT_HEIGHT=320 -D TFT_MISO=12 -D TFT_MOSI=13 -D TFT_SCLK=14 -D TFT_CS=15 -D TFT_DC=2 -D TFT_RST=-1 -D TFT_BL=27 -D TFT_BACKLIGHT_ON=HIGH -D TFT_INVERSION_OFF -D SPI_FREQUENCY=40000000'
           # The temporary diagnostic partition permits measuring oversize images.
           # Nothing from this workflow is published as deployable firmware.
@@ -36,5 +43,5 @@ jobs:
             --output-dir "$RUNNER_TEMP/cat-lite" "$checkout"
           size=$(stat -c %s "$RUNNER_TEMP/cat-lite/TamaPoke.ino.bin")
           slot=$((0x140000))
-          printf 'Cat ESP32 image: %s bytes\nCat OTA slot: %s bytes\nOTA headroom: %s bytes\n' \
-            "$size" "$slot" "$((slot - size))" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'OTA: %s\nCat ESP32 image: %s bytes\nCat OTA slot: %s bytes\nOTA headroom: %s bytes\n' \
+            "$CAT_OTA" "$size" "$slot" "$((slot - size))" | tee -a "$GITHUB_STEP_SUMMARY"
