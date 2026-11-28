@@ -13,7 +13,8 @@ REPLACEMENTS = ("wifisync", "phonesteps", "link", "mailbox", "photos")
 
 def prepare(checkout):
     if not checkout.exists():
-        subprocess.run(["git", "clone", "--no-checkout", ORIGIN, str(checkout)], check=True)
+        subprocess.run(["git", "init", str(checkout)], check=True)
+        subprocess.run(["git", "fetch", "--depth=1", ORIGIN, REVISION], cwd=checkout, check=True)
         subprocess.run(["git", "checkout", "--detach", REVISION], cwd=checkout, check=True)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
     if revision != REVISION:
