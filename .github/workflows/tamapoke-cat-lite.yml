@@ -127,13 +127,18 @@ jobs:
           connection.dtr = False
           connection.rts = False
           with connection:
-              connection.write(b"TOUCHRAW ON\n")
-              deadline = time.monotonic() + 5
+              deadline = time.monotonic() + 18
+              send_after = 0
               while time.monotonic() < deadline:
-                  if connection.readline().strip() == b"DONE":
+                  if time.monotonic() >= send_after:
+                      connection.write(b"\nTOUCHRAW ON\n")
+                      send_after = time.monotonic() + 2
+                  line = connection.readline().strip()
+                  if line.startswith(b"CAT_TOUCH "):
+                      print(line.decode("ascii", errors="replace"))
                       break
               else:
-                  raise SystemExit("Cat diagnostic did not acknowledge raw capture")
+                  raise SystemExit("Cat diagnostic produced no raw samples")
               print("Cat raw touch capture active for 90 seconds")
               deadline = time.monotonic() + 90
               try:
