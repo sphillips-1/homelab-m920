@@ -37,6 +37,20 @@ public:
     panel.pushImage(0, 0, widthPx, heightPx, pixels, true);
   }
 
+  void snapshot() {
+    Serial.printf("SHOT %d %d\n", widthPx, heightPx);
+    uint16_t row[widthPx];
+    for (int y = 0; y < heightPx; ++y) {
+      for (int x = 0; x < widthPx; ++x) {
+        const unsigned color = pixels[y * widthPx + x];
+        const unsigned r = color >> 5, g = (color >> 2) & 7, b = color & 3;
+        row[x] = ((r << 2 | r >> 1) << 11) | ((g << 3 | g) << 5) | (b * 31 / 3);
+      }
+      Serial.write(reinterpret_cast<const uint8_t *>(row), sizeof(row));
+    }
+    Serial.flush();
+  }
+
   bool touchPoint(int16_t &x, int16_t &y) {
     Wire.beginTransmission(uint8_t{0x15});
     Wire.write(0x02);

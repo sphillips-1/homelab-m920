@@ -41,6 +41,11 @@ void catOtaLoop();
     for (;;) { catOtaLoop(); delay(20); }
   }''')
     edit("TamaPoke.ino", "void loop() {", "void loop() {\n  catOtaLoop();")
+    replace_range("console.ino", '  } else if (line == "SHOT")', '  } else if (line.startsWith("MCPURL "))', '''  } else if (line == "SHOT") {
+    render();
+    catDisplay.snapshot();
+    Serial.println("DONE");
+''')
     for name in ("TamaPoke.ino", "console.ino"):
         path = checkout / name
         lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
