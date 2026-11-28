@@ -39,4 +39,10 @@ def prepare(checkout):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
-    prepare(parser.parse_args().checkout.resolve())
+    parser.add_argument("--cat", action="store_true", help="apply the ESP32 Cat hardware port to a fresh checkout")
+    args = parser.parse_args()
+    checkout = args.checkout.resolve()
+    prepare(checkout)
+    if args.cat:
+        from cat_board import configure
+        configure(checkout)

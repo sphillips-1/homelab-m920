@@ -7,10 +7,15 @@ services with inactive implementations. The fork's menus and fonts are
 still present, so this measurement does not include savings from removing
 their screens, strings or fonts.
 
-The workflow builds for the fork's original ESP32-S3 to compare against its
-published image. This profile is for measurement only. Cat's ESP32 build
-still needs the JC2432W328 display, touch, SD and OTA port, plus testing of
-the retained features without PSRAM. Cat's app slot is 1,310,720 bytes.
+The build workflow uses the original ESP32 in Cat and reports the image's
+headroom against its 1,310,720-byte OTA slot. The diagnostic compile uses a
+larger temporary partition so it can report an oversized image. It does
+not publish or flash a firmware image.
+
+The Cat profile adds the ST7789 display, CST820 touch, side care buttons,
+SPI SD, on-demand thumbnails and authenticated OTA with the existing saved
+credentials. It uses English and a software clock. Display geometry,
+farm, gyms, Mega Evolution and RAM behavior remain to be checked on Cat.
 
 The source is licensed by mu-muu and the original contributors. See the
 [upstream license](https://github.com/mu-muu/TamaPoke/blob/ef3ce4a9af1d4fc66f71c99e08ec0a4dc0b5eb0f/LICENSE).

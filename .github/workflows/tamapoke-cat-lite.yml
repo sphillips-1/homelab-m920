@@ -21,18 +21,20 @@ jobs:
           arduino-cli config init --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
           arduino-cli core update-index
           arduino-cli core install esp32:esp32@3.3.10
-          arduino-cli lib install "GFX Library for Arduino@1.6.9" SensorLib@0.5.1 XPowersLib@0.3.3 U8g2@2.36.19 ArduinoJson@7.4.3
-      - name: Measure released and reduced builds on the original hardware target
+          arduino-cli lib install "GFX Library for Arduino@1.6.9" SensorLib@0.5.1 XPowersLib@0.3.3 U8g2@2.36.19 ArduinoJson@7.4.3 TFT_eSPI@2.5.43
+      - name: Build and measure Cat's ESP32 image
         shell: bash
         run: |
           set -euo pipefail
           checkout="$RUNNER_TEMP/TamaPoke"
-          profile=hardware/tamapoke-cat-lite/prepare.py
-          python "$profile" "$checkout"
-          python "$profile" "$checkout"
-          arduino-cli compile --fqbn 'esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB' \
+          python hardware/tamapoke-cat-lite/prepare.py "$checkout" --cat
+          flags='-D USER_SETUP_LOADED -D ST7789_DRIVER -D TFT_RGB_ORDER=TFT_BGR -D USE_HSPI_PORT -D TFT_WIDTH=240 -D TFT_HEIGHT=320 -D TFT_MISO=12 -D TFT_MOSI=13 -D TFT_SCLK=14 -D TFT_CS=15 -D TFT_DC=2 -D TFT_RST=-1 -D TFT_BL=27 -D TFT_BACKLIGHT_ON=HIGH -D TFT_INVERSION_OFF -D SPI_FREQUENCY=40000000'
+          # The temporary diagnostic partition permits measuring oversize images.
+          # Nothing from this workflow is published as deployable firmware.
+          arduino-cli compile --fqbn 'esp32:esp32:esp32:FlashSize=4M,PartitionScheme=huge_app' \
+            --build-property "compiler.cpp.extra_flags=$flags" \
             --output-dir "$RUNNER_TEMP/cat-lite" "$checkout"
-          baseline=$(stat -c %s "$checkout/web/firmware/tamapoke.bin")
-          reduced=$(stat -c %s "$RUNNER_TEMP/cat-lite/TamaPoke.ino.bin")
-          printf 'Published S3 image: %s bytes\nReduced S3 image: %s bytes\nDifference: %s bytes\nCat OTA slot: %s bytes\n' \
-            "$baseline" "$reduced" "$((baseline - reduced))" "$((0x140000))" | tee -a "$GITHUB_STEP_SUMMARY"
+          size=$(stat -c %s "$RUNNER_TEMP/cat-lite/TamaPoke.ino.bin")
+          slot=$((0x140000))
+          printf 'Cat ESP32 image: %s bytes\nCat OTA slot: %s bytes\nOTA headroom: %s bytes\n' \
+            "$size" "$slot" "$((slot - size))" | tee -a "$GITHUB_STEP_SUMMARY"

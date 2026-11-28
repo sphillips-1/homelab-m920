@@ -1,0 +1,58 @@
+#pragma once
+#include <Arduino_GFX_Library.h>
+#include <TFT_eSPI.h>
+#include <Wire.h>
+
+class CatDisplay : public Arduino_GFX {
+public:
+  CatDisplay() : Arduino_GFX(466, 466) {}
+
+  bool begin(int32_t) override {
+    pixels = static_cast<uint8_t *>(calloc(widthPx * heightPx, 1));
+    if (!pixels) return false;
+    panel.init();
+    panel.setRotation(1);
+    ledcAttach(27, 5000, 8);
+    pinMode(25, OUTPUT);
+    digitalWrite(25, LOW);
+    delay(10);
+    digitalWrite(25, HIGH);
+    delay(50);
+    return true;
+  }
+
+  void setBrightness(uint8_t value) { ledcWrite(27, value); }
+
+  void writePixelPreclipped(int16_t x, int16_t y, uint16_t color) override {
+    const uint8_t index = ((color >> 8) & 0xe0) | ((color >> 6) & 0x1c) | ((color >> 3) & 3);
+    const unsigned left = x * widthPx / 466;
+    const unsigned right = (x + 1) * widthPx / 466;
+    const unsigned top = y * heightPx / 466;
+    const unsigned bottom = (y + 1) * heightPx / 466;
+    // Sample each physical pixel once, retaining the fork's hit-test coordinates.
+    if (right != left && bottom != top) pixels[top * widthPx + left] = index;
+  }
+
+  void flush(bool = false) override {
+    panel.pushImage(0, 0, widthPx, heightPx, pixels, true);
+  }
+
+  bool touchPoint(int16_t &x, int16_t &y) {
+    Wire.beginTransmission(uint8_t{0x15});
+    Wire.write(0x02);
+    if (Wire.endTransmission(false) || Wire.requestFrom(uint8_t{0x15}, uint8_t{5}) != 5) return false;
+    const unsigned fingers = Wire.read();
+    const unsigned xHigh = Wire.read(), xLow = Wire.read(), yHigh = Wire.read(), yLow = Wire.read();
+    const int px = ((yHigh & 15) << 8) | yLow;
+    const int py = heightPx - 1 - ((xHigh & 15) << 8 | xLow);
+    if (!(fingers & 15) || px >= widthPx || py < 0 || py >= heightPx) return false;
+    x = px * 466 / widthPx;
+    y = py * 466 / heightPx;
+    return true;
+  }
+
+private:
+  static constexpr int widthPx = 320, heightPx = 240;
+  TFT_eSPI panel;
+  uint8_t *pixels = nullptr;
+};
