@@ -4,11 +4,12 @@ The Ant CYD was identified on Windows COM5 by factory MAC
 `68:09:47:85:c6:d8`. It reports an ESP32-D0WD-V3 rev 3.1 with 4 MB of flash.
 The board profile comes from the repository's existing JC2432W328 firmware.
 Guition sells capacitive, resistive and no-touch variants of this display.
-The Ant CYD's touch variant still needs physical confirmation.
+Ant uses the CST820 capacitive profile, identified by the populated TP-C connector.
 
-The port applies to a pinned upstream TamaPoke checkout. It centers the
-466 × 466 logical UI on the ST7789 as a 233 × 233 RGB565 framebuffer in internal
-RAM. The two build environments cover CST820 capacitive touch and XPT2046
+The port applies to a pinned upstream TamaPoke checkout. Its 640 by 480
+logical canvas maps to all 320 by 240 pixels of the landscape ST7789.
+The packed RGB444 framebuffer uses 112.5 KiB of internal RAM and is sent
+to the panel in four-row RGB565 strips. The two build environments cover CST820 capacitive touch and XPT2046
 resistive touch. Resistive raw touch bounds are initial estimates and need
 calibration on hardware.
 
@@ -20,8 +21,7 @@ ESP32's software clock.
 
 ## 2.8-inch controls
 
-The pet screen has labeled, 53 × 38 pixel touch targets for Feed, Play, Light
-and Clean. Stats, Dex and Clock have dedicated buttons across the top, and
+The pet screen stacks 53 by 38 pixel Feed and Play buttons on the left and Light and Clean buttons on the right. Stats, Dex and Clock have dedicated buttons across the top, and
 the original swipes still work. The new button labels use English. While the
 pet sleeps, Light remains visible and the backlight keeps a minimum level
 subject to the chosen brightness setting.

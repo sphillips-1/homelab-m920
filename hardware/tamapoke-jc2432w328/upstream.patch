@@ -1,5 +1,5 @@
 diff --git a/TamaPoke.ino b/TamaPoke.ino
-index 8f0a37c..b15a75a 100644
+index 8f0a37c..35008d7 100644
 --- a/TamaPoke.ino
 +++ b/TamaPoke.ino
 @@ -20,7 +20,12 @@
@@ -67,16 +67,16 @@ index 8f0a37c..b15a75a 100644
 +constexpr int jcCareWidth = 106, jcCareHeight = 76;
 +constexpr int jcNavWidth = 142, jcNavHeight = 44;
 +constexpr int jcNavTop = 4;
-+constexpr int jcNavLeft[] = {12, 162, 312};
++constexpr int jcNavLeft[] = {12 + UI_DX, 162 + UI_DX, 312 + UI_DX};
 +constexpr const char *jcNavLabels[] = {"Stats", "Dex", "Clock"};
 +constexpr const char *jcCareLabels[] = {"Feed", "Play", "Light", "Clean"};
 +#endif
  Btn buttons[4] = {
 +#if defined(BOARD_JC2432W328)
-+  { 61, 410, SPR_ICON_FOOD },
-+  { 176, 410, SPR_ICON_PLAY },
-+  { 290, 410, SPR_ICON_LIGHT },
-+  { 405, 410, SPR_ICON_CLEAN },
++  { 62, 164, SPR_ICON_FOOD },
++  { 62, 264, SPR_ICON_PLAY },
++  { LCD_WIDTH - 62, 164, SPR_ICON_LIGHT },
++  { LCD_WIDTH - 62, 264, SPR_ICON_CLEAN },
 +#else
    { 140 + UI_DX, 390, SPR_ICON_FOOD },   // comer
    { 202 + UI_DX, 404, SPR_ICON_PLAY },   // jugar
@@ -305,20 +305,21 @@ index b8a589e..7f7ac8e 100644
  // ---------------------------------------------------------------------------
  // Audio del TamaPoke: códec ES8311 (DAC -> amplificador PA -> altavoz) por I2S.
 diff --git a/pin_config.h b/pin_config.h
-index c1bc6be..1a3b763 100644
+index c1bc6be..fd99266 100644
 --- a/pin_config.h
 +++ b/pin_config.h
-@@ -9,7 +9,30 @@
+@@ -9,7 +9,31 @@
  
  #include "board.h"  // eleccion de placa (flags) y pines/capacidades de la Guition
  
 -#if !defined(BOARD_GUITION_4848S040) && !defined(BOARD_SPOTPEAR_BALL128)  // Waveshare 1.75 / 1.75C (Guition y SpotPear viven en board.h)
 +#if defined(BOARD_JC2432W328)
-+#define LCD_WIDTH 466
-+#define LCD_HEIGHT 466
++#define LCD_WIDTH 640
++#define LCD_HEIGHT 480
 +#define LCD_CS 15
 +#define LCD_BL 27
 +#define BRIGHTNESS_FLOOR 80
++#undef PANEL_ROUND
 +#define PANEL_ROUND 0
 +#define DISPLAY_BEGIN_HZ 40000000
 +#define IIC_SDA 33
