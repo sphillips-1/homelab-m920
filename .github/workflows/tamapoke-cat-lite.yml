@@ -7,12 +7,21 @@ on:
       - .github/workflows/tamapoke-cat-lite.yml
 
   workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        description: Install the diagnostic or capture touch samples only
+        options:
+          - install
+          - capture
+        default: install
 
 permissions:
   contents: read
 
 jobs:
   measure:
+    if: github.event_name != 'workflow_dispatch' || inputs.operation == 'install'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -49,7 +58,7 @@ jobs:
           printf 'OTA: %s\nCat ESP32 image: %s bytes\nCat OTA slot: %s bytes\nOTA headroom: %s bytes\n' \
             "$CAT_OTA" "$size" "$slot" "$((slot - size))" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Package the no-OTA image for the existing Cat updater
+      - name: Package the Cat USB image
         if: github.event_name == 'workflow_dispatch'
         run: |
           set -euo pipefail
@@ -58,12 +67,9 @@ jobs:
           cp "$build/TamaPoke.ino.bin" named-images/firmware.bin
           cp "$build/TamaPoke.ino.bootloader.bin" named-images/bootloader.bin
           cp "$build/TamaPoke.ino.partitions.bin" named-images/partitions.bin
-          python scripts/package-esp32-firmware.py --build named-images --target cyd-cat \
+          python scripts/package-esp32-firmware.py --build named-images --target cat-lite \
             --boot-app "$HOME/.arduino15/packages/esp32/hardware/esp32/3.3.10/tools/partitions/boot_app0.bin" \
             --output firmware-package --sha "$GITHUB_SHA"
-          curl --fail --silent --show-error --location \
-            https://raw.githubusercontent.com/espressif/arduino-esp32/2.0.17/tools/espota.py \
-            -o firmware-package/espota.py
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -73,35 +79,70 @@ jobs:
 
   deploy:
     needs: measure
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.operation == 'capture' || needs.measure.result == 'success')
     runs-on: [self-hosted, linux, x64, m920]
     environment: infrastructure
-    timeout-minutes: 10
+    timeout-minutes: 12
     concurrency:
       group: esp32-usb-deployment
       cancel-in-progress: false
+    env:
+      CAT_SERIAL: ${{ vars.CYD_CAT_SERIAL_DEVICE || '/dev/serial/by-path/pci-0000:00:14.0-usb-0:8:1.0-port0' }}
+      CAT_OPERATION: ${{ inputs.operation }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
+        if: inputs.operation == 'install'
         with:
           name: tamapoke-cat-lite-${{ github.sha }}
           path: firmware-package
-      - name: Install Cat Lite using Cat’s existing OTA listener
-        env:
-          CYD_OTA_HOST: ${{ vars.CYD_CAT_OTA_HOST }}
-          CYD_OTA_KEY: ${{ secrets.CYD_CAT_OTA_KEY }}
+      - name: Check Cat USB device and prepare tooling
         run: |
           set -euo pipefail
-          : "${CYD_OTA_HOST:?Set the Cat CYD OTA host}"
-          : "${CYD_OTA_KEY:?Set the Cat CYD OTA key}"
-          ping -c 1 -W 2 "$CYD_OTA_HOST" >/dev/null || true
-          ip -4 neigh show to "$CYD_OTA_HOST" | grep -Fqi 'lladdr 68:09:47:85:8e:cc ' || {
-            echo "The configured OTA host does not match Cat's MAC." >&2
-            exit 1
-          }
+          [[ "$CAT_SERIAL" =~ ^/dev/serial/(by-id|by-path)/[^/]+$ ]]
+          device=$(readlink -e -- "$CAT_SERIAL")
+          [[ "$device" =~ ^/dev/ttyUSB[0-9]+$ && -c "$device" ]]
+          printf 'CAT_DEVICE=%s\n' "$device" >> "$GITHUB_ENV"
           docker build -f hardware/esp32-monitor/deploy/Dockerfile -t "homelab-cat-lite-flasher:$GITHUB_SHA" .
-          docker run --rm --read-only --network host \
+      - name: Back up Cat flash and install the USB diagnostic
+        if: inputs.operation == 'install'
+        run: |
+          docker run --rm --read-only --network none \
             --cap-drop ALL --security-opt no-new-privileges \
-            --env CYD_OTA_HOST --env CYD_OTA_KEY \
+            --tmpfs /tmp:rw,noexec,nosuid,size=32m \
+            --device "$CAT_DEVICE:/dev/esp32:rw" \
             --mount "type=bind,source=$GITHUB_WORKSPACE/firmware-package,target=/firmware,readonly" \
-            "homelab-cat-lite-flasher:$GITHUB_SHA" --target cyd-cat --sha "$GITHUB_SHA" --ota
+            --mount type=bind,source=/srv/homelab/backups,target=/backups \
+            "homelab-cat-lite-flasher:$GITHUB_SHA" --target cat-lite --sha "$GITHUB_SHA" --mac 68:09:47:85:8e:cc
+      - name: Record raw Cat touch reports
+        if: inputs.operation == 'capture'
+        run: |
+          docker run --rm -i --read-only --network none \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --device "$CAT_DEVICE:/dev/esp32:rw" \
+            --entrypoint python "homelab-cat-lite-flasher:$GITHUB_SHA" -u - <<'PY'
+          import serial
+          import time
+
+          connection = serial.Serial(baudrate=115200, timeout=0.3)
+          connection.port = "/dev/esp32"
+          connection.dtr = False
+          connection.rts = False
+          with connection:
+              connection.write(b"TOUCHRAW ON\n")
+              deadline = time.monotonic() + 5
+              while time.monotonic() < deadline:
+                  if connection.readline().strip() == b"DONE":
+                      break
+              else:
+                  raise SystemExit("Cat diagnostic did not acknowledge raw capture")
+              print("Cat raw touch capture active for 90 seconds")
+              deadline = time.monotonic() + 90
+              try:
+                  while time.monotonic() < deadline:
+                      line = connection.readline().decode(errors="replace").strip()
+                      if line.startswith("CAT_TOUCH "):
+                          print(line)
+              finally:
+                  connection.write(b"TOUCHRAW OFF\n")
+          PY

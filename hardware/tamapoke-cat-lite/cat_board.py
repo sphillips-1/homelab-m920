@@ -40,12 +40,22 @@ void catOtaLoop();
     netBegin();
     for (;;) { catOtaLoop(); delay(20); }
   }''')
-    edit("TamaPoke.ino", "void loop() {", "void loop() {\n  catOtaLoop();")
+    edit("TamaPoke.ino", "void loop() {", """void loop() {
+  static bool reported = false;
+  if (!reported) {
+    Serial.println("Cat Lite touch diagnostic ready");
+    reported = true;
+  }
+  catOtaLoop();""")
     replace_range("console.ino", '  } else if (line == "SHOT")', '  } else if (line.startsWith("MCPURL "))', '''  } else if (line == "SHOT") {
     render();
     catDisplay.snapshot();
     Serial.println("DONE");
 ''')
+    edit("console.ino", '  } else if (line == "TOUCHLOG") {', '''  } else if (line == "TOUCHRAW ON" || line == "TOUCHRAW OFF") {
+    catDisplay.touchTrace(line == "TOUCHRAW ON");
+    Serial.println("DONE");
+  } else if (line == "TOUCHLOG") {''')
     for name in ("TamaPoke.ino", "console.ino"):
         path = checkout / name
         lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
