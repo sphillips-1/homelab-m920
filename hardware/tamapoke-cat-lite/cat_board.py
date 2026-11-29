@@ -23,7 +23,8 @@ def configure(checkout, ota=True):
 
     for name in ("rtcbat", "audio"):
         shutil.copyfile(HERE / f"cat_{name}.cpp", checkout / f"{name}.cpp")
-    shutil.copyfile(HERE / "cat_display.h", checkout / "cat_display.h")
+    for name in ("cat_display.h", "cat_touch_filter.h"):
+        shutil.copyfile(HERE / name, checkout / name)
     shutil.copyfile(HERE.parent / "cyd-ota" / "ota.h", checkout / "cyd_ota.h")
     edit("pin_config.h", "#define IIC_SDA 15", "#define IIC_SDA 33")
     edit("pin_config.h", "#define IIC_SCL 14", "#define IIC_SCL 32")

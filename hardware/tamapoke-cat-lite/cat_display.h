@@ -2,6 +2,7 @@
 #include <Arduino_GFX_Library.h>
 #include <TFT_eSPI.h>
 #include <Wire.h>
+#include "cat_touch_filter.h"
 
 class CatDisplay : public Arduino_GFX {
 public:
@@ -54,6 +55,20 @@ public:
   void touchTrace(bool enabled) { traceEnabled = enabled; }
 
   bool touchPoint(int16_t &x, int16_t &y) {
+    CatTouchPoint raw{}, filtered{};
+    const bool down = readTouch(raw.x, raw.y);
+    if (!touchFilter.update(down, raw, filtered)) return false;
+    if (traceEnabled && millis() - lastFiltered >= 100) {
+      lastFiltered = millis();
+      Serial.printf("CAT_TOUCH %lu filtered 1 %d %d\n", (unsigned long)lastFiltered, filtered.x, filtered.y);
+    }
+    x = filtered.x;
+    y = filtered.y;
+    return true;
+  }
+
+private:
+  bool readTouch(int16_t &x, int16_t &y) {
     Wire.beginTransmission(uint8_t{0x15});
     Wire.write(0x02);
     const uint8_t status = Wire.endTransmission(false);
@@ -79,7 +94,6 @@ public:
     return true;
   }
 
-private:
   static constexpr int widthPx = 320, heightPx = 240;
   void trace(const char *kind, unsigned value, unsigned x, unsigned y) {
     if (!traceEnabled || millis() - lastTrace < 100) return;
@@ -88,7 +102,8 @@ private:
   }
 
   bool traceEnabled = false;
-  uint32_t lastTrace = 0;
+  uint32_t lastTrace = 0, lastFiltered = 0;
+  CatTouchFilter touchFilter;
   TFT_eSPI panel;
   uint8_t *pixels = nullptr;
 };

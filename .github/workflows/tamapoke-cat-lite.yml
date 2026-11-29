@@ -5,6 +5,7 @@ on:
     paths:
       - hardware/tamapoke-cat-lite/**
       - .github/workflows/tamapoke-cat-lite.yml
+      - tests/test_cat_touch_filter.cpp
 
   workflow_dispatch:
     inputs:
@@ -32,6 +33,10 @@ jobs:
       CAT_RELEASE: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v5
+      - name: Test tap settling, outliers and swipe tracking
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror tests/test_cat_touch_filter.cpp -o "$RUNNER_TEMP/test-cat-touch"
+          "$RUNNER_TEMP/test-cat-touch"
       - uses: arduino/setup-arduino-cli@v2
       - name: Install the fork's pinned toolchain
         run: |
