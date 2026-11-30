@@ -20,6 +20,11 @@ ARRIVAL_SECONDS = 1.5
 NOTICE_SECONDS = 4.0
 FORMATION = ((0, 0), (-26, 5), (-46, -4), (-65, 2), (-83, -5), (-99, 6))
 PARTY_COLORS = ("#5ba2aa", "#c77964", "#ad91c2", "#a7aa67", "#d7a470", "#7da4ce")
+CYD_PALETTE = (0xD5C9, 0xBBD1, 0x5DCE, 0x8CB5, 0xFD46, 0xAAB8, 0x5CBA, 0xD328)
+
+
+def rgb565(color):
+    return ((color >> 11) * 255 // 31, ((color >> 5) & 63) * 255 // 63, (color & 31) * 255 // 31)
 
 
 @dataclass(frozen=True)
@@ -27,6 +32,8 @@ class PartyMember:
     adventurer_id: str
     level: int
     name: str | None = None
+    variant: str | None = None
+    palette: int | None = None
 
 
 @dataclass(frozen=True)
@@ -70,7 +77,10 @@ def read_party(adventure):
         ):
             raise ValueError("Invalid party member")
         seen.add(member_id)
-        roster.append(PartyMember(member_id, level, name[:24] if name else None))
+        variant, palette = member.get("variant"), member.get("palette")
+        if variant not in ("ant", "cat") or type(palette) is not int or not 0 <= palette < len(CYD_PALETTE):
+            variant, palette = None, None
+        roster.append(PartyMember(member_id, level, name[:24] if name else None, variant, palette))
     return tuple(roster), party_size, float(loot_multiplier)
 
 
@@ -246,15 +256,31 @@ def forest_layers():
     return layers
 
 
-def draw_adventurer(surface, x, y, stride, facing=1, color="#5ba2aa"):
+def draw_adventurer(surface, x, y, stride, facing=1, color="#5ba2aa", variant=None):
     pygame.draw.ellipse(surface, "#26393a", (x - 11, y + 1, 24, 5))
     pygame.draw.rect(surface, "#354159", (x - 6, y - 5 + stride, 5, 6))
     pygame.draw.rect(surface, "#354159", (x + 2, y - 5 - stride, 5, 6))
     pygame.draw.rect(surface, color, (x - 7, y - 17, 15, 12))
     pygame.draw.rect(surface, "#b77a54", (x - 10 * facing - 2, y - 15, 5, 10))
     pygame.draw.rect(surface, "#e1ae84", (x - 5, y - 26, 11, 10))
-    pygame.draw.rect(surface, "#3b364c", (x - 7, y - 29, 14, 6))
-    pygame.draw.rect(surface, "#3b364c", (x + 3 * facing, y - 22, 2, 2))
+    top = y - 29
+    pygame.draw.rect(surface, color if variant else "#3b364c", (x - 7, top, 14, 6))
+    if variant == "cat":
+        pygame.draw.polygon(surface, color, [(x - 7, top), (x - 7, top - 7), (x - 1, top)])
+        pygame.draw.polygon(surface, color, [(x + 1, top), (x + 6, top - 7), (x + 6, top)])
+        pygame.draw.polygon(surface, "#f3a089", [(x - 6, top - 1), (x - 6, top - 4), (x - 3, top - 1)])
+        pygame.draw.polygon(surface, "#f3a089", [(x + 3, top - 1), (x + 5, top - 4), (x + 5, top - 1)])
+    elif variant == "ant":
+        for side in (-1, 1):
+            tip = (x + side * 9, top - 8)
+            pygame.draw.lines(surface, "#f6fa9c", False, [(x + side * 4, top), (x + side * 5, top - 5), tip])
+            pygame.draw.circle(surface, color, tip, 2)
+            pygame.draw.rect(surface, "#f6fa9c", (*tip, 1, 1))
+    if variant:
+        pygame.draw.rect(surface, "#15151a", (x - 4, y - 22, 2, 2))
+        pygame.draw.rect(surface, "#15151a", (x + 2, y - 22, 2, 2))
+    else:
+        pygame.draw.rect(surface, "#3b364c", (x + 3 * facing, y - 22, 2, 2))
     pygame.draw.line(surface, "#dbc491", (x + 7 * facing, y - 9), (x + 14 * facing, y - 21), 2)
 
 
@@ -347,7 +373,9 @@ class Expedition:
                     x -= int((x + 15) * remaining * remaining)
                     step = (-1, 0, 1, 0)[int(seconds * 12) % 4]
                     direction = 1
-            draw_adventurer(surface, x, 146 + offset_y, step, direction, PARTY_COLORS[index % len(PARTY_COLORS)])
+            color = (rgb565(CYD_PALETTE[member.palette]) if member.palette is not None
+                     else PARTY_COLORS[index % len(PARTY_COLORS)])
+            draw_adventurer(surface, x, 146 + offset_y, step, direction, color, member.variant)
 
     def roster_label(self):
         members = self.party.members

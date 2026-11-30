@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 5
 DestinationId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 
 
@@ -49,7 +49,34 @@ class WorldDatabase:
                 self._create_v2(db)
             if version < 3:
                 self._create_v3(db)
-                db.execute("PRAGMA user_version = 3")
+            if version < 4:
+                db.execute("""
+                    CREATE TABLE artifact_protection (
+                        adventurer_id TEXT PRIMARY KEY NOT NULL REFERENCES adventurers(adventurer_id),
+                        misses INTEGER NOT NULL CHECK (misses BETWEEN 0 AND 100)
+                    )
+                """)
+                db.execute("PRAGMA user_version = 4")
+            if version < 5:
+                db.execute("""
+                    CREATE TABLE adventurer_appearances (
+                        adventurer_id TEXT PRIMARY KEY NOT NULL REFERENCES adventurers(adventurer_id),
+                        variant TEXT NOT NULL CHECK (variant IN ('ant', 'cat')),
+                        palette INTEGER NOT NULL CHECK (palette BETWEEN 0 AND 7)
+                    )
+                """)
+                db.execute("PRAGMA user_version = 5")
+
+    def set_appearance(self, device_id, adventurer_id, variant, palette):
+        with self.connection() as db:
+            result = db.execute("""
+                INSERT INTO adventurer_appearances(adventurer_id, variant, palette)
+                SELECT adventurer_id, ?, ? FROM adventurers
+                WHERE adventurer_id = ? AND device_id = ?
+                ON CONFLICT(adventurer_id) DO UPDATE SET
+                    variant = excluded.variant, palette = excluded.palette
+            """, (variant, palette, adventurer_id, device_id))
+            return result.rowcount == 1
 
     @staticmethod
     def _create_v3(db):

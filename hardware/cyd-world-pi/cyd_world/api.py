@@ -35,6 +35,15 @@ class RegistrationResponse(BaseModel):
     adventurer_id: str
 
 
+class AppearanceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    protocol_version: VersionOne
+    device_id: StableId
+    adventurer_id: StableId
+    variant: Literal["ant", "cat"]
+    palette: Annotated[int, Field(strict=True, ge=0, le=7)]
+
+
 class WorldResponse(BaseModel):
     protocol_version: Literal[1]
     world_id: str
@@ -114,6 +123,12 @@ def create_app(
             return db.register(body.request_id, body.device_id, body.adventurer_id)
         except RegistrationConflict as conflict:
             raise HTTPException(status_code=409, detail=str(conflict)) from conflict
+
+    @app.post("/api/v1/devices/appearance")
+    def set_appearance(body: AppearanceRequest):
+        if not db.set_appearance(body.device_id, body.adventurer_id, body.variant, body.palette):
+            raise HTTPException(status_code=404, detail="Adventurer not found")
+        return {"protocol_version": 1}
 
     @app.get("/api/v1/adventures/current")
     def current_adventure(include_party: bool = True):

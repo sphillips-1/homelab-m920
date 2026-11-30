@@ -35,6 +35,8 @@ class AdventureContent(BaseModel):
     novice_artifacts: Annotated[list[ArtifactId], Field(min_length=1)]
     travel_divisor: Annotated[int, Field(strict=True, ge=1, le=100)] = 3
     loot_divisor: Annotated[int, Field(strict=True, ge=1, le=100)] = 4
+    artifact_base_percent: Annotated[int, Field(strict=True, ge=0, le=100)] = 30
+    artifact_step_percent: Annotated[int, Field(strict=True, ge=1, le=100)] = 20
 
     @model_validator(mode="after")
     def validate_encounter_window(self):
@@ -114,7 +116,7 @@ class AdventureStore:
                         if item <= item_limit and (item != 5 or level >= 5)]
         journey_item = self.rng.choice(journey_pool or [4])
         bonus_pool = [item for item in victory_pool if item != journey_item]
-        return {
+        member = {
             "boss_roll": self.rng.randint(1, 20),
             "combat_power": request["combat_power"],
             "level": level,
@@ -125,6 +127,15 @@ class AdventureStore:
             "bonus_pool": bonus_pool or victory_pool or journey_pool or [4],
             "loot_seed": self.rng.randint(0, 2**32 - 1),
         }
+        if artifacts and "artifact_base_percent" in plan:
+            row = db.execute(
+                "SELECT misses FROM artifact_protection WHERE adventurer_id = ?",
+                (request["adventurer_id"],),
+            ).fetchone()
+            misses = row["misses"] if row else 0
+            percent = min(100, plan["artifact_base_percent"] + misses * plan["artifact_step_percent"])
+            member["artifact_roll_succeeded"] = self.rng.randint(0, 99) < percent
+        return member
 
     def _new_plan(self, now):
         content = self.content
@@ -148,15 +159,22 @@ class AdventureStore:
             "novice_artifacts": content.novice_artifacts,
             "travel_divisor": content.travel_divisor,
             "loot_divisor": content.loot_divisor,
+            "artifact_base_percent": content.artifact_base_percent,
+            "artifact_step_percent": content.artifact_step_percent,
         }
 
     @staticmethod
     def _members(db, expedition_id):
         return [
-            (row["adventurer_id"], json.loads(row["member_plan"]))
+            (row["adventurer_id"], {
+                **json.loads(row["member_plan"]),
+                **({"variant": row["variant"], "palette": row["palette"]} if row["variant"] else {}),
+            })
             for row in db.execute(
-                "SELECT adventurer_id, member_plan FROM expedition_members "
-                "WHERE expedition_id = ? ORDER BY rowid", (expedition_id,),
+                "SELECT members.adventurer_id, members.member_plan, appearance.variant, appearance.palette "
+                "FROM expedition_members AS members LEFT JOIN adventurer_appearances AS appearance "
+                "ON appearance.adventurer_id = members.adventurer_id "
+                "WHERE members.expedition_id = ? ORDER BY members.rowid", (expedition_id,),
             )
         ]
 
@@ -171,8 +189,14 @@ class AdventureStore:
             if won:
                 xp += plan["victory_xp"]
                 items.append(member["victory_item"])
-                if member["victory_artifact"] is not None:
+                if member["victory_artifact"] is not None and member.get("artifact_roll_succeeded", True):
                     artifacts.append(member["victory_artifact"])
+            if "artifact_roll_succeeded" in member:
+                db.execute("""
+                    INSERT INTO artifact_protection(adventurer_id, misses) VALUES (?, ?)
+                    ON CONFLICT(adventurer_id) DO UPDATE SET
+                        misses = CASE WHEN excluded.misses = 0 THEN 0 ELSE min(100, misses + 1) END
+                """, (adventurer, 0 if artifacts else 1))
             # Extra rolls apply to treasure the participant qualified for.
             # A late participant who lost the boss still receives the guaranteed item.
             if len(members) > 1 and (eligible or won):
@@ -248,7 +272,8 @@ class AdventureStore:
             "party_size": len(members),
             "party": [
                 {"adventurer_id": identifier, "level": member["level"],
-                 **({"name": member["name"]} if member.get("name") else {})}
+                 **({"name": member["name"]} if member.get("name") else {}),
+                 **({"variant": member["variant"], "palette": member["palette"]} if "variant" in member else {})}
                 for identifier, member in members
             ],
             "loot_multiplier": 1 + (len(members) - 1) / plan.get("loot_divisor", 4),
