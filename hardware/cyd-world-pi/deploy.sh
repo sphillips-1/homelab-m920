@@ -9,6 +9,11 @@ sudo -n "$app/.venv/bin/python" -m pip install --disable-pip-version-check -r "$
 sudo -n install -d -m 0755 "$app/cyd_world"
 sudo -n install -m 0644 "$stage"/cyd_world/*.py "$stage"/cyd_world/*.json "$app/cyd_world/"
 sudo -n install -m 0644 "$stage/systemd/cyd-world.service" /etc/systemd/system/cyd-world.service
+if ! getent passwd cyd-world >/dev/null; then
+  # D-Bus needs a resolvable local UID for the timedatectl clock probe.
+  sudo -n systemctl stop cyd-world.service
+  sudo -n useradd --system --no-create-home --shell /usr/sbin/nologin cyd-world
+fi
 sudo -n install -d -m 0755 /etc/systemd/system/cyd-world.service.d
 sudo -n tee /etc/systemd/system/cyd-world.service.d/lan.conf >/dev/null <<'EOF'
 [Service]
@@ -28,4 +33,5 @@ if systemctl --user show-environment | grep -E '^(DISPLAY|WAYLAND_DISPLAY)=' >/d
 fi
 
 curl --fail --silent --show-error --retry 5 --retry-connrefused \
-  http://127.0.0.1:8000/api/v1/time
+  http://127.0.0.1:8000/api/v1/time |
+  "$app/.venv/bin/python" -c 'import json, sys; status = json.load(sys.stdin); print(status); sys.exit(0 if status["clock_synchronized"] else 1)'
