@@ -1,0 +1,17 @@
+[Unit]
+Description=CYD local world API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=cyd-world
+WorkingDirectory=/opt/cyd/server/raspberry-pi
+Environment=CYD_WORLD_DB=/var/lib/cyd-world/world.sqlite3
+ExecStart=/opt/cyd/server/raspberry-pi/.venv/bin/python -m cyd_world api
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

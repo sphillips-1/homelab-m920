@@ -1,0 +1,43 @@
+name: CYD World Pi deployment
+
+on:
+  push:
+    branches: [codex/cyd-world-ota]
+    paths:
+      - .github/workflows/cyd-world-pi.yml
+      - hardware/cyd-world-pi/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cyd-world-pi-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/codex/cyd-world-ota'
+    runs-on: [self-hosted, linux, x64, m920]
+    environment: infrastructure
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Deploy API and display to the Pi
+        env:
+          PI_SSH_KEY: ${{ secrets.CYD_WORLD_PI_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          : "${PI_SSH_KEY:?Configure the dedicated Pi deployment key}"
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$PI_SSH_KEY" > "$key"
+          payload=hardware/cyd-world-pi
+          ssh_options=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PWD/$payload/known_hosts"
+            -o ConnectTimeout=10)
+          target=admin@192.168.4.21
+          tar -czf - -C "$payload" cyd_world systemd requirements.txt deploy.sh |
+            ssh "${ssh_options[@]}" "$target" 'set -eu; stage=$(mktemp -d); trap "rm -rf \"$stage\"" EXIT; tar -xzf - -C "$stage"; bash "$stage/deploy.sh" "$stage"'
+          curl --fail --silent --show-error --retry 3 http://192.168.4.21:8000/api/v1/world

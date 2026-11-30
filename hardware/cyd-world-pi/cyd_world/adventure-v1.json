@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "destination": "whispering_woods",
+  "journey_seconds": 3600,
+  "encounter_seconds": 15,
+  "encounter_percent": [25, 75],
+  "encounters": ["Abandoned campsite", "Ancient shrine", "Hidden cache"],
+  "boss_name": "Briar Sentinel",
+  "boss_difficulty": 20,
+  "boss_seconds": 30,
+  "return_seconds": 15,
+  "journey_xp": 40,
+  "victory_xp": 60,
+  "journey_items": [4, 5, 6],
+  "victory_items": [4, 5, 6, 7],
+  "novice_artifacts": [1, 2, 3],
+  "travel_divisor": 3,
+  "loot_divisor": 4
+}

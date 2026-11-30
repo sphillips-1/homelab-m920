@@ -1,0 +1,5 @@
+fastapi==0.115.12
+pydantic>=2.11,<3
+uvicorn==0.34.2
+zeroconf==0.147.0
+pygame==2.6.1

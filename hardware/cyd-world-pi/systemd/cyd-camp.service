@@ -1,0 +1,13 @@
+[Unit]
+Description=CYD Goblin Camp display
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/cyd/server/raspberry-pi
+ExecStart=/opt/cyd/server/raspberry-pi/.venv/bin/python -m cyd_world display
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

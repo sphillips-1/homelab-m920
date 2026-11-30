@@ -1,0 +1,486 @@
+"""Transactional expeditions, party membership, and durable rewards."""
+
+import json
+import logging
+import random
+from pathlib import Path
+from threading import Event, Thread
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Positive = Annotated[int, Field(strict=True, ge=1, le=86400)]
+ItemId = Annotated[int, Field(strict=True, ge=4, le=9)]
+ArtifactId = Annotated[int, Field(strict=True, ge=1, le=6)]
+LOGGER = logging.getLogger(__name__)
+
+
+class AdventureContent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    schema_version: Literal[1]
+    destination: Literal["whispering_woods"]
+    journey_seconds: Positive
+    encounter_seconds: Positive
+    encounter_percent: tuple[Annotated[int, Field(ge=1, le=99)], Annotated[int, Field(ge=1, le=99)]]
+    encounters: Annotated[list[str], Field(min_length=1)]
+    boss_name: str
+    boss_difficulty: Positive
+    boss_seconds: Positive
+    return_seconds: Positive
+    journey_xp: Annotated[int, Field(ge=0, le=32767)]
+    victory_xp: Annotated[int, Field(ge=0, le=32767)]
+    journey_items: Annotated[list[ItemId], Field(min_length=1)]
+    victory_items: Annotated[list[ItemId], Field(min_length=1)]
+    novice_artifacts: Annotated[list[ArtifactId], Field(min_length=1)]
+    travel_divisor: Annotated[int, Field(strict=True, ge=1, le=100)] = 3
+    loot_divisor: Annotated[int, Field(strict=True, ge=1, le=100)] = 4
+
+    @model_validator(mode="after")
+    def validate_encounter_window(self):
+        low, high = self.encounter_percent
+        if low > high or self.journey_seconds * (100 - high) // 100 < self.encounter_seconds:
+            raise ValueError("Encounter window must fit inside the journey")
+        return self
+
+
+class AdventureConflict(Exception):
+    def __init__(self, message, snapshot=None):
+        super().__init__(message)
+        self.snapshot = snapshot
+
+
+class AdventureNotFound(Exception):
+    pass
+
+
+class AdventureClockUnavailable(Exception):
+    pass
+
+
+class AdventureStore:
+    def __init__(self, database, clock, *, rng=None, content=None):
+        self.database = database
+        self.clock = clock
+        self.rng = random.SystemRandom() if rng is None else rng
+        self.content = content or AdventureContent.model_validate_json(
+            Path(__file__).with_name("adventure-v1.json").read_bytes()
+        )
+
+    @staticmethod
+    def _owned(db, device_id, adventurer_id):
+        return db.execute(
+            "SELECT 1 FROM adventurers WHERE adventurer_id = ? AND device_id = ?",
+            (adventurer_id, device_id),
+        ).fetchone() is not None
+
+    @staticmethod
+    def _envelope(snapshot, reward=None):
+        return {"protocol_version": 1, "adventure": snapshot, "reward": reward}
+
+    @staticmethod
+    def _reward(db, expedition_id, adventurer):
+        row = db.execute(
+            "SELECT serial, contents, acknowledged FROM expedition_rewards "
+            "WHERE expedition_id = ? AND adventurer_id = ?",
+            (expedition_id, adventurer),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "serial": row["serial"],
+            **json.loads(row["contents"]),
+            "acknowledged": bool(row["acknowledged"]),
+        }
+
+    def _member_plan(self, db, request, plan):
+        artifact_eligible = request.get("eligible_artifacts")
+        prior_artifacts = {
+            artifact
+            for row in db.execute(
+                "SELECT contents FROM expedition_rewards WHERE adventurer_id = ?", (request["adventurer_id"],)
+            )
+            for artifact in json.loads(row["contents"])["artifacts"]
+        }
+        artifacts = sorted(set(
+            plan.get("novice_artifacts", self.content.novice_artifacts)
+            if artifact_eligible is None else artifact_eligible
+        ) - prior_artifacts)
+        level = request["level"]
+        item_limit = 6 if level < 8 else 7 if level < 15 else 8 if level < 25 else 9
+        journey_pool = [item for item in plan.get("journey_items", self.content.journey_items)
+                        if item <= item_limit and (item != 5 or level >= 5)]
+        victory_pool = [item for item in plan.get("victory_items", self.content.victory_items)
+                        if item <= item_limit and (item != 5 or level >= 5)]
+        journey_item = self.rng.choice(journey_pool or [4])
+        bonus_pool = [item for item in victory_pool if item != journey_item]
+        return {
+            "boss_roll": self.rng.randint(1, 20),
+            "combat_power": request["combat_power"],
+            "level": level,
+            "name": request.get("name"),
+            "journey_item": journey_item,
+            "victory_item": self.rng.choice(bonus_pool or victory_pool or [4]),
+            "victory_artifact": self.rng.choice(artifacts) if artifacts else None,
+            "bonus_pool": bonus_pool or victory_pool or journey_pool or [4],
+            "loot_seed": self.rng.randint(0, 2**32 - 1),
+        }
+
+    def _new_plan(self, now):
+        content = self.content
+        journey_ms = content.journey_seconds * 1000
+        boss_ends = now + journey_ms + content.boss_seconds * 1000
+        encounter_starts = now + journey_ms * self.rng.randint(*content.encounter_percent) // 100
+        return {
+            "start": now,
+            "journey_ends": now + journey_ms,
+            "encounter_starts": encounter_starts,
+            "encounter_ends": encounter_starts + content.encounter_seconds * 1000,
+            "event": self.rng.choice(content.encounters),
+            "boss_ends": boss_ends,
+            "return_ends": boss_ends + content.return_seconds * 1000,
+            "boss_name": content.boss_name,
+            "boss_difficulty": content.boss_difficulty,
+            "journey_xp": content.journey_xp,
+            "victory_xp": content.victory_xp,
+            "journey_items": content.journey_items,
+            "victory_items": content.victory_items,
+            "novice_artifacts": content.novice_artifacts,
+            "travel_divisor": content.travel_divisor,
+            "loot_divisor": content.loot_divisor,
+        }
+
+    @staticmethod
+    def _members(db, expedition_id):
+        return [
+            (row["adventurer_id"], json.loads(row["member_plan"]))
+            for row in db.execute(
+                "SELECT adventurer_id, member_plan FROM expedition_members "
+                "WHERE expedition_id = ? ORDER BY rowid", (expedition_id,),
+            )
+        ]
+
+    def _grant_rewards(self, db, expedition_id, plan, members, won):
+        divisor = plan.get("loot_divisor", 4)
+        extra, chance = divmod(len(members) - 1, divisor)
+        for adventurer, member in members:
+            eligible = member["encounter_eligible"]
+            items = [member["journey_item"]]
+            artifacts = []
+            xp = plan["journey_xp"] if eligible else 0
+            if won:
+                xp += plan["victory_xp"]
+                items.append(member["victory_item"])
+                if member["victory_artifact"] is not None:
+                    artifacts.append(member["victory_artifact"])
+            # Extra rolls apply to treasure the participant qualified for.
+            # A late participant who lost the boss still receives the guaranteed item.
+            if len(members) > 1 and (eligible or won):
+                rng = random.Random(member.get("loot_seed", 0))
+                attempts = extra + (rng.randrange(divisor) < chance)
+                pool = member.get("bonus_pool", [member["journey_item"]]) if won else [member["journey_item"]]
+                items.extend(rng.choice(pool) for _ in range(min(8 - len(items), attempts)))
+            contents = {"xp": xp, "items": items, "artifacts": artifacts}
+            db.execute(
+                "INSERT INTO expedition_rewards(expedition_id, adventurer_id, contents) VALUES (?, ?, ?)",
+                (expedition_id, adventurer, json.dumps(contents)),
+            )
+
+    @staticmethod
+    def _ceil_div(numerator, divisor):
+        return (numerator + divisor - 1) // divisor
+
+    def _advance(self, db, row, now):
+        plan = json.loads(row["plan"])
+        state = json.loads(row["state"])
+        previous = state["observed_at"]
+        elapsed_at = previous if row["finished"] or now is None else max(previous, now)
+        members = self._members(db, row["id"])
+        unit = plan.get("travel_divisor", 3)
+        speed = unit + len(members) - 1
+        goal = (plan["journey_ends"] - plan["start"]) * unit
+        work = state.get("work", min(goal, (previous - plan["start"]) * unit))
+        arrival = state.get("arrival", plan["journey_ends"] if work == goal else None)
+        if arrival is None:
+            projected_arrival = previous + self._ceil_div(goal - work, speed)
+            work = min(goal, work + (elapsed_at - previous) * speed)
+            if work == goal:
+                arrival = projected_arrival
+        else:
+            projected_arrival = arrival
+        boss_ends = projected_arrival + plan["boss_ends"] - plan["journey_ends"]
+        return_ends = boss_ends + plan["return_ends"] - plan["boss_ends"]
+        elapsed_at = min(elapsed_at, return_ends)
+
+        if arrival is None:
+            encounter = ((plan["encounter_starts"] - plan["start"]) * unit <= work <
+                         (plan["encounter_ends"] - plan["start"]) * unit)
+            phase = "encounter" if encounter else "journey"
+            event = plan["event"] if encounter else None
+        elif elapsed_at < boss_ends:
+            phase, event = "boss", plan["boss_name"]
+        elif elapsed_at < return_ends:
+            phase, event = "return", None
+        else:
+            phase, event = "complete", None
+
+        if elapsed_at >= boss_ends and state["boss_won"] is None:
+            score = sum(member["combat_power"] + member["boss_roll"] for _, member in members)
+            state["boss_won"] = score >= plan["boss_difficulty"]
+        if phase == "complete" and not row["finished"]:
+            self._grant_rewards(db, row["id"], plan, members, state["boss_won"])
+        if elapsed_at != state["observed_at"]:
+            state.update(observed_at=elapsed_at, work=work, arrival=arrival)
+            db.execute(
+                "UPDATE expeditions SET state = ?, finished = ? WHERE id = ?",
+                (json.dumps(state), int(phase == "complete"), row["id"]),
+            )
+
+        return {
+            "id": row["id"],
+            "destination_id": row["destination_id"],
+            "phase": phase,
+            "progress_percent": work * 100 // goal,
+            "remaining_seconds": self._ceil_div(return_ends - elapsed_at, 1000),
+            "boss_won": state["boss_won"],
+            "event": event,
+            "level": members[0][1]["level"],
+            "party_size": len(members),
+            "party": [
+                {"adventurer_id": identifier, "level": member["level"],
+                 **({"name": member["name"]} if member.get("name") else {})}
+                for identifier, member in members
+            ],
+            "loot_multiplier": 1 + (len(members) - 1) / plan.get("loot_divisor", 4),
+            "joinable": state["boss_won"] is None,
+        }
+
+    def _now(self):
+        snapshot = self.clock.snapshot()
+        if not snapshot["clock_synchronized"]:
+            return None
+        now = snapshot["server_time_unix_ms"]
+        return now // 1000 * 1000 if now is not None else None
+
+    def _current(self, db, now):
+        row = db.execute("SELECT * FROM expeditions WHERE finished = 0").fetchone()
+        if row is None:
+            return None
+        snapshot = self._advance(db, row, now)
+        return None if snapshot["phase"] == "complete" else snapshot
+
+    def current(self):
+        return self._settle(self._now())
+
+    def _settle(self, now):
+        with self.database.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return self._current(db, now)
+
+    def start(self, request):
+        now = self._now()
+        request_json = json.dumps(request, sort_keys=True, separators=(",", ":"))
+        with self.database.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            result = self._start(db, request, request_json, now)
+        if isinstance(result, AdventureConflict):
+            raise result
+        return result
+
+    def _start(self, db, request, request_json, now):
+        device, adventurer = request["device_id"], request["adventurer_id"]
+        receipt_key = (device, request["request_id"], request_json)
+        receipt = db.execute(
+            "SELECT request_body, expedition_id, rejection FROM expedition_starts "
+            "WHERE device_id = ? AND request_id = ?",
+            receipt_key[:2],
+        ).fetchone()
+        if receipt:
+            if receipt["request_body"] != request_json:
+                return AdventureConflict("Request ID already used with different adventure data")
+            if receipt["rejection"] is not None:
+                return AdventureConflict(*json.loads(receipt["rejection"]))
+            if not self._owned(db, device, adventurer):
+                return AdventureConflict("The adventurer is not registered to this device")
+            return self._status(db, receipt["expedition_id"], adventurer, now)
+        if not self._owned(db, device, adventurer):
+            return self._reject_start(db, receipt_key, "The adventurer is not registered to this device")
+        if now is None:
+            raise AdventureClockUnavailable("The world clock is not synchronized")
+        if request["destination_id"] != self.content.destination or not db.execute(
+            "SELECT 1 FROM discovered_destinations WHERE destination_id = ?", (request["destination_id"],)
+        ).fetchone():
+            return self._reject_start(db, receipt_key, "The destination is unavailable")
+        active = self._current(db, now)
+        if active:
+            return self._reject_start(db, receipt_key, "An expedition is already underway", active)
+        if db.execute(
+            "SELECT 1 FROM expedition_rewards WHERE adventurer_id = ? AND acknowledged = 0",
+            (adventurer,),
+        ).fetchone():
+            return self._reject_start(db, receipt_key, "A reward is awaiting acknowledgment")
+        expedition_id = str(uuid4())
+        plan = self._new_plan(now)
+        member = self._member_plan(db, request, plan)
+        member["encounter_eligible"] = True
+        state = {"observed_at": now, "boss_won": None}
+        db.execute(
+            "INSERT INTO expeditions(id, adventurer_id, destination_id, finished, plan, state) "
+            "VALUES (?, ?, ?, 0, ?, ?)",
+            (expedition_id, adventurer, request["destination_id"], json.dumps(plan), json.dumps(state)),
+        )
+        db.execute("INSERT INTO expedition_members VALUES (?, ?, ?)",
+                   (expedition_id, adventurer, json.dumps(member)))
+        db.execute(
+            "INSERT INTO expedition_starts(device_id, request_id, request_body, expedition_id) "
+            "VALUES (?, ?, ?, ?)",
+            (*receipt_key, expedition_id),
+        )
+        return self._status(db, expedition_id, adventurer, now)
+
+    @staticmethod
+    def _reject_start(db, receipt_key, message, snapshot=None):
+        db.execute(
+            "INSERT INTO expedition_starts(device_id, request_id, request_body, rejection) VALUES (?, ?, ?, ?)",
+            (*receipt_key, json.dumps([message, snapshot])),
+        )
+        return AdventureConflict(message, snapshot)
+
+    def join(self, expedition_id, request):
+        with self.database.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            result = self._join(db, expedition_id, request, self._now())
+        if isinstance(result, AdventureConflict):
+            raise result
+        return result
+
+    def _join(self, db, expedition_id, request, now):
+        device, adventurer = request["device_id"], request["adventurer_id"]
+        fingerprint = json.dumps({"id": expedition_id, **request}, sort_keys=True, separators=(",", ":"))
+        receipt_key = device, request["request_id"], fingerprint
+        receipt = db.execute(
+            "SELECT request_body, expedition_id, rejection FROM expedition_joins "
+            "WHERE device_id = ? AND request_id = ?", receipt_key[:2],
+        ).fetchone()
+        if receipt:
+            if receipt["request_body"] != fingerprint:
+                return AdventureConflict("Request ID already used with different join data")
+            if receipt["rejection"] is not None:
+                return AdventureConflict(*json.loads(receipt["rejection"]))
+            if not self._owned(db, device, adventurer):
+                return AdventureConflict("The adventurer is not registered to this device")
+            return self._status(db, expedition_id, adventurer, now)
+        if not self._owned(db, device, adventurer):
+            return self._reject_join(db, receipt_key, "The adventurer is not registered to this device")
+        if now is None:
+            raise AdventureClockUnavailable("The world clock is not synchronized")
+        row = db.execute("SELECT * FROM expeditions WHERE id = ?", (expedition_id,)).fetchone()
+        if row is None:
+            return self._reject_join(db, receipt_key, "This expedition is no longer available")
+        active = self._advance(db, row, now)
+        if not active["joinable"]:
+            return self._reject_join(db, receipt_key, "The boss result has been decided", active)
+        if db.execute(
+            "SELECT 1 FROM expedition_members WHERE expedition_id = ? AND adventurer_id = ?",
+            (expedition_id, adventurer),
+        ).fetchone():
+            return self._reject_join(db, receipt_key, "The adventurer is already in this party", active)
+        if db.execute(
+            "SELECT 1 FROM expedition_rewards WHERE adventurer_id = ? AND acknowledged = 0",
+            (adventurer,),
+        ).fetchone():
+            return self._reject_join(db, receipt_key, "A reward is awaiting acknowledgment", active)
+        plan = json.loads(row["plan"])
+        settled = db.execute("SELECT state FROM expeditions WHERE id = ?", (expedition_id,)).fetchone()
+        observed = json.loads(settled["state"])
+        unit = plan.get("travel_divisor", 3)
+        work = observed.get("work", (observed["observed_at"] - plan["start"]) * unit)
+        member = self._member_plan(db, request, plan)
+        # The automatic encounter resolves as its animation starts.
+        member["encounter_eligible"] = work < (plan["encounter_starts"] - plan["start"]) * unit
+        db.execute("INSERT INTO expedition_members VALUES (?, ?, ?)",
+                   (expedition_id, adventurer, json.dumps(member)))
+        db.execute(
+            "INSERT INTO expedition_joins(device_id, request_id, request_body, expedition_id) VALUES (?, ?, ?, ?)",
+            (*receipt_key, expedition_id),
+        )
+        return self._status(db, expedition_id, adventurer, now)
+
+    @staticmethod
+    def _reject_join(db, receipt_key, message, snapshot=None):
+        db.execute(
+            "INSERT INTO expedition_joins(device_id, request_id, request_body, rejection) VALUES (?, ?, ?, ?)",
+            (*receipt_key, json.dumps([message, snapshot])),
+        )
+        return AdventureConflict(message, snapshot)
+
+    def _status(self, db, expedition_id, adventurer, now):
+        row = db.execute(
+            "SELECT expeditions.* FROM expeditions JOIN expedition_members ON expeditions.id = "
+            "expedition_members.expedition_id WHERE expeditions.id = ? AND expedition_members.adventurer_id = ?",
+            (expedition_id, adventurer),
+        ).fetchone()
+        if row is None:
+            raise AdventureNotFound()
+        snapshot = self._advance(db, row, now)
+        return self._envelope(snapshot, self._reward(db, expedition_id, adventurer))
+
+    def status(self, expedition_id, device, adventurer):
+        now = self._now()
+        with self.database.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not self._owned(db, device, adventurer):
+                raise AdventureNotFound()
+            return self._status(db, expedition_id, adventurer, now)
+
+    def acknowledge(self, expedition_id, request):
+        device, adventurer = request["device_id"], request["adventurer_id"]
+        self.current()
+        with self.database.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not self._owned(db, device, adventurer):
+                raise AdventureNotFound()
+            reward = db.execute(
+                "SELECT serial FROM expedition_rewards WHERE expedition_id = ? AND adventurer_id = ?",
+                (expedition_id, adventurer),
+            ).fetchone()
+            if reward is None or reward["serial"] != request["serial"]:
+                raise AdventureConflict("The adventure has no matching reward")
+            prior = db.execute(
+                "SELECT serial FROM expedition_acknowledgments WHERE device_id = ? AND request_id = ?",
+                (device, request["request_id"]),
+            ).fetchone()
+            if prior and prior["serial"] != request["serial"]:
+                raise AdventureConflict("Request ID already used for a different reward")
+            if not prior:
+                db.execute(
+                    "INSERT INTO expedition_acknowledgments(device_id, request_id, serial) VALUES (?, ?, ?)",
+                    (device, request["request_id"], request["serial"]),
+                )
+            db.execute("UPDATE expedition_rewards SET acknowledged = 1 WHERE serial = ?", (request["serial"],))
+            return {"protocol_version": 1, "acknowledged": True}
+
+
+class AdventureTicker:
+    """Advance world state even when no UI or CYD is connected."""
+
+    def __init__(self, adventures):
+        self.adventures = adventures
+        self.stop = Event()
+        self.worker = Thread(target=self._run, name="cyd-adventures", daemon=True)
+
+    def __enter__(self):
+        self.worker.start()
+        return self
+
+    def __exit__(self, *_exc):
+        self.stop.set()
+        self.worker.join()
+
+    def _run(self):
+        while not self.stop.is_set():
+            try:
+                self.adventures.current()
+            except Exception:
+                LOGGER.exception("Could not advance the active expedition")
+            self.stop.wait(1)
