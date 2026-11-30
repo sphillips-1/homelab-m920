@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 DestinationId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 
 
@@ -66,16 +66,23 @@ class WorldDatabase:
                     )
                 """)
                 db.execute("PRAGMA user_version = 5")
+            if version < 6:
+                db.execute("""
+                    ALTER TABLE adventurer_appearances ADD COLUMN class_id INTEGER NOT NULL
+                    DEFAULT 1 CHECK (class_id BETWEEN 1 AND 255)
+                """)
+                db.execute("PRAGMA user_version = 6")
 
-    def set_appearance(self, device_id, adventurer_id, variant, palette):
+    def set_appearance(self, device_id, adventurer_id, variant, palette, class_id):
         with self.connection() as db:
             result = db.execute("""
-                INSERT INTO adventurer_appearances(adventurer_id, variant, palette)
-                SELECT adventurer_id, ?, ? FROM adventurers
+                INSERT INTO adventurer_appearances(adventurer_id, variant, palette, class_id)
+                SELECT adventurer_id, ?, ?, COALESCE(?, 1) FROM adventurers
                 WHERE adventurer_id = ? AND device_id = ?
                 ON CONFLICT(adventurer_id) DO UPDATE SET
-                    variant = excluded.variant, palette = excluded.palette
-            """, (variant, palette, adventurer_id, device_id))
+                    variant = excluded.variant, palette = excluded.palette,
+                    class_id = COALESCE(?, adventurer_appearances.class_id)
+            """, (variant, palette, class_id, adventurer_id, device_id, class_id))
             return result.rowcount == 1
 
     @staticmethod

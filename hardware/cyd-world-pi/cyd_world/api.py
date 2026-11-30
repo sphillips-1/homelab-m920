@@ -42,6 +42,7 @@ class AppearanceRequest(BaseModel):
     adventurer_id: StableId
     variant: Literal["ant", "cat"]
     palette: Annotated[int, Field(strict=True, ge=0, le=7)]
+    class_id: Annotated[int, Field(strict=True, ge=1, le=255)] | None = None
 
 
 class WorldResponse(BaseModel):
@@ -126,7 +127,7 @@ def create_app(
 
     @app.post("/api/v1/devices/appearance")
     def set_appearance(body: AppearanceRequest):
-        if not db.set_appearance(body.device_id, body.adventurer_id, body.variant, body.palette):
+        if not db.set_appearance(body.device_id, body.adventurer_id, body.variant, body.palette, body.class_id):
             raise HTTPException(status_code=404, detail="Adventurer not found")
         return {"protocol_version": 1}
 

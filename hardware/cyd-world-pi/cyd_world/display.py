@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 from functools import lru_cache
 from math import isfinite, sin
+from pathlib import Path
 from random import Random
 from threading import Event, Thread
 from time import monotonic
@@ -21,6 +22,7 @@ NOTICE_SECONDS = 4.0
 FORMATION = ((0, 0), (-26, 5), (-46, -4), (-65, 2), (-83, -5), (-99, 6))
 PARTY_COLORS = ("#5ba2aa", "#c77964", "#ad91c2", "#a7aa67", "#d7a470", "#7da4ce")
 CYD_PALETTE = (0xD5C9, 0xBBD1, 0x5DCE, 0x8CB5, 0xFD46, 0xAAB8, 0x5CBA, 0xD328)
+GOBLIN_ART = json.loads(Path(__file__).with_name("goblin-v1.json").read_text(encoding="utf-8"))
 
 
 def rgb565(color):
@@ -34,6 +36,7 @@ class PartyMember:
     name: str | None = None
     variant: str | None = None
     palette: int | None = None
+    class_id: int = 1
 
 
 @dataclass(frozen=True)
@@ -80,7 +83,10 @@ def read_party(adventure):
         variant, palette = member.get("variant"), member.get("palette")
         if variant not in ("ant", "cat") or type(palette) is not int or not 0 <= palette < len(CYD_PALETTE):
             variant, palette = None, None
-        roster.append(PartyMember(member_id, level, name[:24] if name else None, variant, palette))
+        class_id = member.get("class_id", 1)
+        if type(class_id) is not int or not 1 <= class_id <= 255:
+            class_id = 1
+        roster.append(PartyMember(member_id, level, name[:24] if name else None, variant, palette, class_id))
     return tuple(roster), party_size, float(loot_multiplier)
 
 
@@ -256,31 +262,35 @@ def forest_layers():
     return layers
 
 
-def draw_adventurer(surface, x, y, stride, facing=1, color="#5ba2aa", variant=None):
+@lru_cache(maxsize=112)
+def goblin_sprite(variant, color, class_id):
+    width, height = GOBLIN_ART["width"], GOBLIN_ART["height"]
+    sprite = pygame.Surface((width, height), pygame.SRCALPHA)
+    cloth = pygame.Color(*color) if isinstance(color, tuple) else pygame.Color(color)
+    trim = tuple((component + 255) // 2 for component in (cloth.r, cloth.g, cloth.b))
+    layers = (GOBLIN_ART["base"], GOBLIN_ART["heads"][variant],
+              GOBLIN_ART["classes"].get(str(class_id), ()))
+    for layer in layers:
+        for x, y, w, h, paint in layer:
+            pygame.draw.rect(sprite, cloth if paint == -1 else trim if paint == -2 else paint, (x, y, w, h))
+    return sprite
+
+
+def draw_adventurer(surface, x, y, stride, facing=1, color="#5ba2aa", variant=None, class_id=1):
+    if variant in GOBLIN_ART["heads"]:
+        sprite = goblin_sprite(variant, color, class_id)
+        if facing == -1:
+            sprite = pygame.transform.flip(sprite, True, False)
+        surface.blit(sprite, (x - 18, y - 35 - abs(stride)))
+        return
     pygame.draw.ellipse(surface, "#26393a", (x - 11, y + 1, 24, 5))
     pygame.draw.rect(surface, "#354159", (x - 6, y - 5 + stride, 5, 6))
     pygame.draw.rect(surface, "#354159", (x + 2, y - 5 - stride, 5, 6))
     pygame.draw.rect(surface, color, (x - 7, y - 17, 15, 12))
     pygame.draw.rect(surface, "#b77a54", (x - 10 * facing - 2, y - 15, 5, 10))
     pygame.draw.rect(surface, "#e1ae84", (x - 5, y - 26, 11, 10))
-    top = y - 29
-    pygame.draw.rect(surface, color if variant else "#3b364c", (x - 7, top, 14, 6))
-    if variant == "cat":
-        pygame.draw.polygon(surface, color, [(x - 7, top), (x - 7, top - 7), (x - 1, top)])
-        pygame.draw.polygon(surface, color, [(x + 1, top), (x + 6, top - 7), (x + 6, top)])
-        pygame.draw.polygon(surface, "#f3a089", [(x - 6, top - 1), (x - 6, top - 4), (x - 3, top - 1)])
-        pygame.draw.polygon(surface, "#f3a089", [(x + 3, top - 1), (x + 5, top - 4), (x + 5, top - 1)])
-    elif variant == "ant":
-        for side in (-1, 1):
-            tip = (x + side * 9, top - 8)
-            pygame.draw.lines(surface, "#f6fa9c", False, [(x + side * 4, top), (x + side * 5, top - 5), tip])
-            pygame.draw.circle(surface, color, tip, 2)
-            pygame.draw.rect(surface, "#f6fa9c", (*tip, 1, 1))
-    if variant:
-        pygame.draw.rect(surface, "#15151a", (x - 4, y - 22, 2, 2))
-        pygame.draw.rect(surface, "#15151a", (x + 2, y - 22, 2, 2))
-    else:
-        pygame.draw.rect(surface, "#3b364c", (x + 3 * facing, y - 22, 2, 2))
+    pygame.draw.rect(surface, "#3b364c", (x - 7, y - 29, 14, 6))
+    pygame.draw.rect(surface, "#3b364c", (x + 3 * facing, y - 22, 2, 2))
     pygame.draw.line(surface, "#dbc491", (x + 7 * facing, y - 9), (x + 14 * facing, y - 21), 2)
 
 
@@ -375,7 +385,7 @@ class Expedition:
                     direction = 1
             color = (rgb565(CYD_PALETTE[member.palette]) if member.palette is not None
                      else PARTY_COLORS[index % len(PARTY_COLORS)])
-            draw_adventurer(surface, x, 146 + offset_y, step, direction, color, member.variant)
+            draw_adventurer(surface, x, 146 + offset_y, step, direction, color, member.variant, member.class_id)
 
     def roster_label(self):
         members = self.party.members

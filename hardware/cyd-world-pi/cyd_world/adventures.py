@@ -168,10 +168,12 @@ class AdventureStore:
         return [
             (row["adventurer_id"], {
                 **json.loads(row["member_plan"]),
-                **({"variant": row["variant"], "palette": row["palette"]} if row["variant"] else {}),
+                **({"variant": row["variant"], "palette": row["palette"], "class_id": row["class_id"]}
+                   if row["variant"] else {}),
             })
             for row in db.execute(
-                "SELECT members.adventurer_id, members.member_plan, appearance.variant, appearance.palette "
+                "SELECT members.adventurer_id, members.member_plan, appearance.variant, appearance.palette, "
+                "appearance.class_id "
                 "FROM expedition_members AS members LEFT JOIN adventurer_appearances AS appearance "
                 "ON appearance.adventurer_id = members.adventurer_id "
                 "WHERE members.expedition_id = ? ORDER BY members.rowid", (expedition_id,),
@@ -273,7 +275,8 @@ class AdventureStore:
             "party": [
                 {"adventurer_id": identifier, "level": member["level"],
                  **({"name": member["name"]} if member.get("name") else {}),
-                 **({"variant": member["variant"], "palette": member["palette"]} if "variant" in member else {})}
+                 **({"variant": member["variant"], "palette": member["palette"], "class_id": member["class_id"]}
+                    if "variant" in member else {})}
                 for identifier, member in members
             ],
             "loot_multiplier": 1 + (len(members) - 1) / plan.get("loot_divisor", 4),
