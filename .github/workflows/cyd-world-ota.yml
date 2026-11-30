@@ -1,0 +1,67 @@
+name: CYD World bench OTA
+
+on:
+  push:
+    branches: [codex/cyd-world-ota]
+    paths:
+      - .github/workflows/cyd-world-ota.yml
+      - hardware/cyd-world-bench/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: esp32-usb-deployment
+  cancel-in-progress: false
+
+jobs:
+  flash:
+    if: github.ref == 'refs/heads/codex/cyd-world-ota'
+    runs-on: [self-hosted, linux, x64, m920]
+    environment: infrastructure
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - target: cyd-ant
+            host: 192.168.4.58
+            mac: '68:09:47:85:c6:d8'
+            secret: CYD_ANT_OTA_KEY
+          - target: cyd-cat
+            host: 192.168.4.57
+            mac: '68:09:47:85:8e:cc'
+            secret: CYD_CAT_OTA_KEY
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the target and package the bench image
+        env:
+          CYD_OTA_HOST: ${{ matrix.host }}
+          EXPECTED_MAC: ${{ matrix.mac }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          ping -c 1 -W 3 "$CYD_OTA_HOST" >/dev/null
+          ip -4 neigh show to "$CYD_OTA_HOST" | grep -Fqi "lladdr $EXPECTED_MAC "
+          source_dir="$GITHUB_WORKSPACE/hardware/cyd-world-bench"
+          package="$RUNNER_TEMP/cyd-world-$TARGET-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 scripts/package-esp32-firmware.py \
+            --build "$source_dir/$TARGET" --target "$TARGET" \
+            --boot-app "$source_dir/boot_app0.bin" --output "$package" --sha "$GITHUB_SHA"
+          cp "$source_dir/espota.py" "$package/"
+          echo "CYD_PACKAGE=$package" >> "$GITHUB_ENV"
+      - name: Flash the verified device over Wi-Fi
+        env:
+          CYD_OTA_HOST: ${{ matrix.host }}
+          CYD_OTA_KEY: ${{ secrets[matrix.secret] }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          : "${CYD_OTA_KEY:?Configure the dedicated device OTA key}"
+          docker build -f hardware/esp32-monitor/deploy/Dockerfile -t "homelab-cyd-world-flasher:$GITHUB_SHA" .
+          docker run --rm --read-only --network host --cap-drop ALL \
+            --security-opt no-new-privileges --env CYD_OTA_HOST --env CYD_OTA_KEY \
+            --mount "type=bind,source=$CYD_PACKAGE,target=/firmware,readonly" \
+            "homelab-cyd-world-flasher:$GITHUB_SHA" --target "$TARGET" --sha "$GITHUB_SHA" --ota
