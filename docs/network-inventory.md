@@ -6,15 +6,8 @@ Use this document as the reference for homelab LAN addresses. These are document
 | --- | --- | --- | --- |
 | Lenovo ThinkCentre M920Q | Primary homelab server; hostname `homelab` | `192.168.4.27` | SSH: `sean@192.168.4.27` |
 | Raspberry Pi Zero 2 | Pi-hole DNS server | `192.168.4.75` | DNS: TCP/UDP 53; admin: `http://192.168.4.75/admin/` |
-| ESP32-2432S028 CYD | M920Q status display | `192.168.4.34` (DHCP lease verified by MAC 2026-11-24) | Provisioned devices accept LAN OTA on UDP 3232. |
 
-## CYD hardware MACs
-
-| Board | Factory MAC | Verification |
-| --- | --- | --- |
-| Shelf Goblin / M920Q status CYD | `48:9d:31:c0:27:5c` | USB and M920Q LAN neighbor entry, 2026-11-24. |
-| Cat CYD | `68:09:47:85:8e:cc` | USB, 2026-11-24. LAN IPv4 192.168.4.41 verified by MAC on 2026-11-28. |
-| Ant CYD | `68:09:47:85:c6:d8` | USB, 2026-11-24. LAN IPv4 192.168.4.40 verified by MAC on 2026-11-28. OTA uses UDP 3232. |
+Device addresses for the [CYD project](https://github.com/sphillips-1/CYD/blob/main/docs/network-inventory.md) are maintained in its network inventory.
 
 ## Kids intranet
 
@@ -45,5 +38,3 @@ Pi-hole SSH authentication was unsuccessful during the health check; no working 
 - Discord webhook: configured privately on M920Q; keep the URL outside Git.
 
 The planned Discord outage monitor on the M920Q should query Pi-hole explicitly at `192.168.4.75` and use an independent DNS path for notification delivery. Keep Discord webhook URLs outside Git. Monitoring was deployed on 2026-10-11; see [monitor operations](../services/pihole-monitor/README.md).
-
-- CYD Audiobookshelf download helper: http://192.168.4.27:8784 on the M920 LAN address. See [setup](../services/cyd-download/README.md).

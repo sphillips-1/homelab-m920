@@ -12,7 +12,6 @@ first-install and restore prerequisites.
 - [bambustudio](bambustudio/README.md)
 - [calibre-web](calibre-web/README.md)
 - [cloudflared](cloudflared/README.md)
-- [cyd-download](cyd-download/README.md)
 - [holyarrs](holyarrs/README.md)
 - [homepage](homepage/README.md) (planned)
 - [jackett](jackett/README.md)

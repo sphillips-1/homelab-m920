@@ -12,13 +12,8 @@ Maintain LAN addresses in the [network inventory](network-inventory.md).
 | Lenovo ThinkCentre M920Q | Primary homelab server, hostname `homelab`; Debian 13, Docker, Tailscale; Intel Quick Sync used by Jellyfin | Exact CPU, installed RAM, internal disk model and capacity |
 | Raspberry Pi Zero 2 W | Pi-hole DNS server; paired with Geekworm X306 V1.5 UPS and an 18650 battery; identified as Zero 2 W in the owner's enclosure project | microSD model and capacity; installed header/heatsink details |
 | Raspberry Pi 4 | Owner-confirmed hardware; existing carrier design targets Model B mechanical layout | Board revision, RAM, current role, cooling hardware, and installed accessories |
-| ESP32-2432S028 dual-USB display | M920Q desk status monitor; ESP32-D0WD-V3 revision 3.1, 4 MB flash; firmware uses ST7789 panel profile | Separate battery/UPS installation |
 
-Sources: [repository overview](../README.md),
-[network inventory](network-inventory.md), and
-[display firmware guide](../hardware/esp32-monitor/README.md).
-The display's COM3 reference is a historical flashing port, not a permanent
-device identifier.
+See the [repository overview](../README.md) and [network inventory](network-inventory.md) for server and network details.
 
 ## Power
 
@@ -117,33 +112,6 @@ connector protrusions, plug bodies, and cable bends before selecting internal
 height or cutout sizes. Provide intake/exhaust paths for the installed cooling
 arrangement. The carrier's compact right-angle USB-C suggestion is a layout
 constraint, not confirmation that every right-angle plug fits.
-
-### ESP32-2432S028 dual-USB display
-
-Identity is supported by the photographed board and firmware guide:
-ESP32-D0WD-V3 revision 3.1, 4 MB flash, ST7789 profile, 320 × 240 landscape.
-Pixel resolution does **not** specify the physical display aperture. Similar
-ESP32-2432S028 boards have different panel and connector layouts; a generic ESP32
-DevKit or single-USB case is not a verified mechanical match.
-
-No dimensioned drawing or caliper measurements for this exact board revision
-are recorded. Before making a fitted case, record:
-
-| Measurement | Needed for |
-| --- | --- |
-| PCB length, width, thickness, corner shape | Internal footprint and edge supports |
-| All mounting-hole centres, diameters, and edge offsets | Standoffs and screw selection; do not assume a Pi hole pattern |
-| PCB-to-display-front height and maximum rear component height | Case depth and bezel seating |
-| Active display and outer glass dimensions/offsets | Bezel opening without pressure on the glass or touch area |
-| Both USB connector types, locations, heights, and projecting plug bodies | Power/programming cutouts and cable clearance |
-| BOOT and RST locations and travel | Recessed access or button actuators; BOOT is used for Wi-Fi setup |
-| microSD and any fitted expansion connectors | Card extraction and optional wiring access |
-| Antenna location and rear component keep-outs | Clear space around the antenna and electronics |
-
-Retain power/programming access, avoid clamping the display glass, and leave
-space for cable strain relief. See the [firmware guide](../hardware/esp32-monitor/README.md)
-for the verified board identity and button behavior. Mechanical values remain
-unconfirmed until measured on this dual-USB unit.
 
 ### Print-fit checks
 
