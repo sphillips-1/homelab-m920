@@ -247,6 +247,10 @@ log "Reconciling and checking HolyArrs public SSO"
 docker exec -i authentik-worker ak shell \
     < "${REPO_DIR}/scripts/reconcile-holyarrs-public-sso.py"
 
+log "Reconciling restricted Goblin Camp SSO"
+docker exec -i authentik-worker ak shell \
+    < "${REPO_DIR}/scripts/reconcile-goblin-camp-sso.py"
+
 deploy_cloudflared
 
 log "Consolidating audiobook storage"
