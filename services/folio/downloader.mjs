@@ -16,10 +16,19 @@ async function call(endpoint, body) {
   });
 }
 
+export async function qbitSession(response) {
+  const session = response.headers.getSetCookie()[0]?.split(';')[0];
+  if (!session || !response.ok) return null;
+  if (response.status === 204 || (response.status === 200 && (await response.text()).trim() === 'Ok.')) {
+    return session;
+  }
+  return null;
+}
+
 async function login() {
   const response = await call('auth/login', new URLSearchParams({ username, password }));
-  const session = response.headers.getSetCookie()[0]?.split(';')[0];
-  if (!response.ok || !session || (await response.text()).trim() !== 'Ok.') {
+  const session = await qbitSession(response);
+  if (!session) {
     throw new Error('qBittorrent rejected Folio’s credentials.');
   }
   cookie = session;
@@ -68,7 +77,10 @@ export const downloader = {
     form.set('autoTMM', 'false');
     form.set('useDownloadPath', 'false');
     form.set('stopped', 'false');
-    if ((await request('torrents/add', form)).trim() !== 'Ok.') {
+    const result = (await request('torrents/add', form)).trim();
+    // Current qBittorrent returns counts, while older WebUI APIs return plain text.
+    const added = result.startsWith('{') ? JSON.parse(result) : null;
+    if (result !== 'Ok.' && !(added?.success_count > 0 || added?.pending_count > 0)) {
       throw Object.assign(new Error('qBittorrent could not add this magnet.'), { status: 502 });
     }
   },

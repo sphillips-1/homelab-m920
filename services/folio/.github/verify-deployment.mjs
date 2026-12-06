@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { qbitSession } from '../downloader.mjs';
 
 const required = [
   'FOLIO_PUBLIC_URL', 'FOLIO_AUTHENTIK_ISSUER', 'FOLIO_AUTHENTIK_CLIENT_ID',
@@ -64,8 +65,7 @@ if (process.argv[2] === 'preflight') {
       headers: { Referer: webUi.href },
       body: new URLSearchParams({ username: user, password: secret })
     });
-    const cookie = response.headers.getSetCookie()[0]?.split(';')[0];
-    return response.ok && (await response.text()).trim() === 'Ok.' ? cookie : null;
+    return qbitSession(response);
   }
 
   function docker(...args) {
