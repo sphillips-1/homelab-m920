@@ -76,13 +76,12 @@ jobs:
           deployed=homelab/holyarrs:deployed
           container=holyarrs-holyarrs-1
           compose=(docker compose --env-file /dev/null -f services/holyarrs/compose.yml)
-          if [[ -s /srv/homelab/appdata/holyarrs-tls/https.conf ]]; then
+          if [[ $(docker inspect --format '{{with index .NetworkSettings.Networks "holyarrs_holyarrs-proxy"}}enabled{{end}}' "$container") == enabled ]]; then
             compose+=(-f services/holyarrs/compose.sso.yml)
           fi
-          export VIDEO_LAN_IP
-          VIDEO_LAN_IP=$(sed -n 's/^JELLYFIN_LAN_IP=//p' /opt/homelab/services/jellyfin/.env)
           source="$RUNNER_TEMP/holyarrs-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          trap 'rm -rf -- "$source"' EXIT
+          runtime=$(mktemp -d)
+          trap 'rm -rf -- "$source" "$runtime"' EXIT
           if candidate_id=$(docker image inspect --format '{{.Id}}' "$candidate" 2>/dev/null) &&
             [[ $(docker inspect --format '{{.Image}} {{.State.Health.Status}}' "$container" 2>/dev/null) == "$candidate_id healthy" ]] &&
             [[ $(docker image inspect --format '{{.Id}}' "$deployed" 2>/dev/null) == "$candidate_id" ]]; then
@@ -90,7 +89,13 @@ jobs:
             exit 0
           fi
           bash scripts/check-m920-video-storage.sh
-          bash scripts/verify-holyarrs-audiobook-downloader.sh
+          VIDEO_LAN_IP=$(docker inspect --format '{{(index (index .HostConfig.PortBindings "6262/tcp") 0).HostIp}}' "$container")
+          [[ $VIDEO_LAN_IP =~ ^192\.168\.4\.[0-9]+$ ]]
+          export VIDEO_LAN_IP
+          export HOLYARRS_AUDIOBOOK_ENV_FILE="$runtime/client.env"
+          docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+            grep -Ex 'HOLYARRS_AUDIOBOOK_QBIT_KEY=[0-9a-f]{64}' > "$HOLYARRS_AUDIOBOOK_ENV_FILE"
+          bash scripts/verify-holyarrs-audiobook-downloader.sh "$HOLYARRS_AUDIOBOOK_ENV_FILE"
           if ! docker image inspect "$candidate" >/dev/null 2>&1; then
             tar -xzf "$source/holyarrs-source.tar.gz" -C "$source"
             rm -- "$source/holyarrs-source.tar.gz"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-token=$(sed -n 's/^HOLYARRS_AUDIOBOOK_QBIT_KEY=//p' /srv/homelab/appdata/holyarrs-audiobooks/client.env)
+token=$(sed -n 's/^HOLYARRS_AUDIOBOOK_QBIT_KEY=//p' "${1:-/srv/homelab/appdata/holyarrs-audiobooks/client.env}")
 [[ "$token" =~ ^[a-f0-9]{64}$ ]]
 base=http://127.0.0.1:8093/api/v2
 [[ $(docker exec m920-qbittorrent curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/torrents/info") == 403 ]]
