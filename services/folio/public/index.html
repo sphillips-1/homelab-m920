@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Folio · Books and audiobooks</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="shell top">
+    <a class="brand" href="#discover">Folio<span>.</span></a>
+    <nav id="navigation" aria-label="Main navigation" hidden>
+      <a href="#discover">Discover</a>
+      <a href="#library">Library</a>
+      <a href="#requests">Requests <span id="count"></span></a>
+    </nav>
+    <button id="manual" class="outline" type="button" hidden>＋ Add title</button>
+    <button id="logout" class="outline" type="button" hidden>Sign out</button>
+  </header>
+  <section class="shell sign-in" id="account">
+    <h1 id="account-heading">Folio</h1>
+    <p id="account-status" role="status"></p>
+    <a id="authentik-link" class="sign-in-link" href="/api/auth/authentik" hidden>Sign in with authentik</a>
+    <form id="account-form" hidden>
+      <label>Username <input name="username" autocomplete="username" maxlength="80" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+      <button id="account-submit">Sign in</button>
+    </form>
+  </section>
+  <main class="shell" id="workspace" hidden>
+    <section id="hero" class="hero">
+      <div>
+        <p class="eyebrow">THE PERSONAL LIBRARY</p>
+        <h1>Find your next<br><em>good book.</em></h1>
+        <p>Look up a title and request the ebook, the audiobook, or both.</p>
+        <form id="search">
+          <input name="q" aria-label="Search for books" placeholder="Search by title or author" maxlength="150" required>
+          <button>Search</button>
+        </form>
+      </div>
+    </section>
+    <section class="collection" aria-labelledby="heading">
+      <div class="section-head">
+        <h2 id="heading"></h2>
+        <div id="filters" aria-label="Filter by format"></div>
+      </div>
+      <p id="status" role="status"></p>
+      <div id="items"></div>
+    </section>
+  </main>
+  <dialog id="dialog">
+    <form id="editor">
+      <div class="section-head">
+        <h2 id="dialog-title"></h2>
+        <button class="outline" id="close" type="button" aria-label="Close">×</button>
+      </div>
+      <div id="fields"></div>
+      <p id="dialog-status" role="status"></p>
+      <button id="save">Save</button>
+    </form>
+  </dialog>
+  <footer class="shell">Folio <span>·</span> Books and audiobooks</footer>
+</body>
+</html>

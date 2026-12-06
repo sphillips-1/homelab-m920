@@ -1,0 +1,11 @@
+FROM node:24-alpine
+WORKDIR /app
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY --chown=node:node server.mjs auth.mjs authentik.mjs downloader.mjs ./
+COPY --chown=node:node public ./public
+RUN mkdir -p /data/media/.downloads && chown -R node:node /data
+USER node
+ENV FOLIO_HOST=0.0.0.0 FOLIO_DATA=/data
+EXPOSE 6270
+CMD ["node", "server.mjs"]

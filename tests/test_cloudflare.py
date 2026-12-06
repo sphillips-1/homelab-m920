@@ -57,6 +57,8 @@ class CloudflareTest(unittest.TestCase):
                     "auth.example.invalid/invite/01234567-89ab-cdef-0123-456789abcdef": "http://invitation-provisioner:8080",
                     "auth.example.invalid/if/flow/default-authentication-flow/": "http://authentik-server:9000",
                     "holyarrs.example.invalid/": "http://authentik-server:9000" if mode == "sso" else "http_status:404",
+                    "folio.example.invalid/": "http://folio:6270" if mode == "sso" else "http_status:404",
+                    "folio.example.invalid/api/auth/authentik/callback": "http://folio:6270" if mode == "sso" else "http_status:404",
                     "goblin.example.invalid/": "http://authentik-server:9000" if mode == "sso" else "http_status:404",
                     "goblin.example.invalid/camp-scene": "http://authentik-server:9000" if mode == "sso" else "http_status:404",
                     "holyarrs.example.invalid/api/v1/auth/oidc/callback": "http://authentik-server:9000" if mode == "sso" else "http_status:404",

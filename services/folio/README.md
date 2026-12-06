@@ -1,0 +1,54 @@
+# Folio
+
+Folio is a self-hosted library manager for ebooks and audiobooks. It follows [HolyArrs](https://github.com/HolyArrs/HolyArrs)' discovery → request → library workflow.
+
+## Deploy production with GitHub Actions
+
+The homelab **Deploy** workflow adds the Folio route through Terraform and Cloudflare, then deploys the service on the m920 runner. It creates the confidential Folio OIDC provider in the existing authentik instance, registers the callback, and binds access to the `folio-users` group. The existing Google-linked homelab owner is enrolled on first deployment.
+
+Folio opens at [folio.shelfgoblin.dev](https://folio.shelfgoblin.dev/). An authentik administrator can grant additional access through `folio-users`. All members share the Folio library. The dedicated downloader is reachable only from Folio's Docker network and from the m920 loopback address.
+
+Application configuration is under `/srv/homelab/appdata/folio` and `/srv/homelab/appdata/folio-qbittorrent`. The deployment generates downloader credentials in the root-owned `/srv/homelab/appdata/folio-deploy` directory. Back up those directories and `/srv/homelab/media/folio` for recovery.
+
+## Run the full stack with Docker
+
+```sh
+docker compose up --build -d
+```
+
+1. For local sign-in, open [Folio](http://127.0.0.1:6270) and create your owner account with a password of at least 12 characters. For single sign-on, follow the authentik setup below.
+2. Run `docker compose logs qbittorrent` and locate the temporary Web UI password. Open [qBittorrent](http://127.0.0.1:6271), sign in as `admin`, then set a permanent Web UI password under **Tools → Options → Web UI**.
+3. Copy `.env.example` to `.env` and fill in the qBittorrent Web UI credentials. If the password contains dollar signs or spaces, use single quotes around its value.
+4. Run `docker compose up -d folio` to apply the credentials. The credentials connect Folio to its dedicated downloader. Your Folio owner account uses its own password.
+
+The Compose ports are bound to the Docker host's loopback address. On a remote host, connect over an SSH tunnel to complete setup. For HTTPS behind a reverse proxy, preserve the public Host header and set `FOLIO_ALLOWED_HOSTS` to the hostname and `FOLIO_SECURE_COOKIE=1` in Folio's environment. For local sign-in, create the owner account before making the app reachable remotely.
+
+## Sign in with authentik
+
+1. In authentik, create a Folio application with a confidential [OAuth2/OpenID Connect provider](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/create-oauth2-provider/). Use the default per-provider issuer mode, enable the authorization code flow and the `openid` scope, and select an RSA signing key for RS256.
+2. Set the strict redirect URI to `https://folio.example.com/api/auth/authentik/callback`. Replace `folio.example.com` with your Folio hostname. Route that HTTPS hostname to Folio on port 6270 and preserve the public Host header.
+3. Bind an authentik policy or group to the Folio application to control access. Folio has one shared library and every authorized account can manage it. To pin access to one account, also set `FOLIO_AUTHENTIK_OWNER_SUBJECT` to that user's exact OIDC `sub` value for this provider.
+4. Fill in the authentik settings in `.env` and run `docker compose up --build -d folio`.
+
+| Environment variable | Value |
+| --- | --- |
+| `FOLIO_PUBLIC_URL` | Folio's public HTTPS origin, such as `https://folio.example.com` |
+| `FOLIO_AUTHENTIK_ISSUER` | The issuer from authentik's discovery document, such as `https://auth.example.com/application/o/folio/` |
+| `FOLIO_AUTHENTIK_CLIENT_ID` | The provider's client ID |
+| `FOLIO_AUTHENTIK_CLIENT_SECRET` | The provider's client secret |
+| `FOLIO_AUTHENTIK_OWNER_SUBJECT` | Optional exact OIDC subject for a single authorized account |
+
+Open your Folio HTTPS URL and choose **Sign in with authentik**. When configured, authentik is the sole sign-in method. Existing local credentials become available again if you remove the authentik settings. **Sign out** ends the Folio session. Your authentik session continues to apply to other applications.
+
+## Download and add a title
+
+1. Search the [Open Library catalog](https://openlibrary.org/dev/docs/api/search) or select **Add title**. Request the ebook, audiobook, or both. Catalog results provide work-level metadata.
+2. Open **Requests**, choose **Download from magnet**, and paste the magnet link for the edition you want. Folio accepts BitTorrent v1 magnets with a 40-character hexadecimal BTIH hash.
+3. Open **Download status** to check progress. When finished, choose **Link completed files** to add matching files to the library. Files stay in qBittorrent's download volume so the torrent can keep seeding. Removing a Folio entry leaves the torrent and its data in place.
+4. Play audiobooks in the browser, open PDFs, or download EPUBs for your reader. Browser audio codec support varies.
+
+You can also place your own files in Folio's media folder and choose **Link files** on the request. In Docker, copy a folder named `books` with `docker compose cp ./books folio:/data/media/`. Supported extensions are EPUB, PDF, MP3, M4B, M4A, Ogg, Opus, FLAC, and WAV. Separate audio tracks are ordered by filename.
+
+## Run Folio directly
+
+Use Node.js 24 or newer and run `npm ci` followed by `npm start`, then visit [Folio](http://127.0.0.1:6270). Folio creates `data/folio.sqlite` and `data/media`. Set `FOLIO_DATA` to change the data directory or `PORT` to change the port. The documented dedicated downloader setup uses Docker Compose.

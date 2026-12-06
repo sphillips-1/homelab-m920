@@ -1,0 +1,36 @@
+services:
+  folio:
+    build: .
+    depends_on:
+      - qbittorrent
+    ports:
+      - "127.0.0.1:6270:6270"
+    environment:
+      FOLIO_PUBLIC_URL: ${FOLIO_PUBLIC_URL:-}
+      FOLIO_AUTHENTIK_ISSUER: ${FOLIO_AUTHENTIK_ISSUER:-}
+      FOLIO_AUTHENTIK_CLIENT_ID: ${FOLIO_AUTHENTIK_CLIENT_ID:-}
+      FOLIO_AUTHENTIK_CLIENT_SECRET: ${FOLIO_AUTHENTIK_CLIENT_SECRET:-}
+      FOLIO_AUTHENTIK_OWNER_SUBJECT: ${FOLIO_AUTHENTIK_OWNER_SUBJECT:-}
+      FOLIO_QBIT_URL: http://qbittorrent:6271
+      FOLIO_QBIT_USER: ${FOLIO_QBIT_USER:-admin}
+      FOLIO_QBIT_PASSWORD: ${FOLIO_QBIT_PASSWORD:-}
+    volumes:
+      - folio-data:/data
+      - torrent-data:/data/media/.downloads:ro
+    restart: unless-stopped
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:5.2.3_v2.0.14-ls475
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      WEBUI_PORT: "6271"
+    ports:
+      - "127.0.0.1:6271:6271"
+    volumes:
+      - qbittorrent-config:/config
+      - torrent-data:/downloads
+    restart: unless-stopped
+volumes:
+  folio-data:
+  qbittorrent-config:
+  torrent-data:
