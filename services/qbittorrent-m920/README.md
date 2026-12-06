@@ -20,6 +20,9 @@ Activation requires the private bot configuration and GitHub Actions deployment.
 
 ## Import audiobooks
 
+The standalone audiobook import workflow is deprecated. These steps describe
+the legacy workflow.
+
 Open the **Import audiobooks** Authentik tile or
 `https://torrents.shelfgoblin.dev/imports/`. Choose a completed audiobook,
 enter its author and title. Metadata suggestions load automatically after a short

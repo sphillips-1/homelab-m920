@@ -1,5 +1,9 @@
 # Audiobook metadata approval
 
+The standalone audiobook import and metadata approval workflow is deprecated.
+This guide documents the legacy workflow. Movies and TV still use the shared
+approval service.
+
 Movies and TV now share this Discord/manual-review process. See
 [Jellyfin approvals and moves](jellyfin-media-approval.md) for their explicit
 move-and-stop-seeding policy; audiobook originals remain available for seeding.
