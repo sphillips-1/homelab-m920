@@ -44,6 +44,8 @@ jobs:
         working-directory: services/folio
         run: |
           docker compose --project-name folio -f compose.yaml -f compose.m920.yaml config --quiet
+          docker compose --project-name folio -f compose.yaml -f compose.m920.yaml -f compose.holyarrs.yaml config --format json |
+            jq -e 'any(.services.folio.volumes[]; .target == "/data/media/holyarrs-audiobooks" and .read_only == true)' >/dev/null
           bash -n deploy/m920.sh
           node --check .github/verify-deployment.mjs
       - name: Check shell scripts
@@ -241,4 +243,7 @@ jobs:
           package-manager-cache: false
       - name: Deploy Folio with authentik on m920
         working-directory: /opt/homelab/services/folio
+        env:
+          FOLIO_HOLYARRS_MEDIA: ${{ vars.FOLIO_HOLYARRS_MEDIA || 'true' }}
+          FOLIO_HOLYARRS_MEDIA_PATH: ${{ vars.FOLIO_HOLYARRS_MEDIA_PATH }}
         run: bash deploy/m920.sh

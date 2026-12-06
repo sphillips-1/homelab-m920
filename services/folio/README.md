@@ -10,6 +10,14 @@ Folio opens at [folio.shelfgoblin.dev](https://folio.shelfgoblin.dev/). An authe
 
 Application configuration is under `/srv/homelab/appdata/folio` and `/srv/homelab/appdata/folio-qbittorrent`. The deployment generates downloader credentials in the root-owned `/srv/homelab/appdata/folio-deploy` directory. Back up those directories and `/srv/homelab/media/folio` for recovery.
 
+## Link audiobooks from HolyArrs storage
+
+On m920, Folio mounts `/srv/homelab/video-data/media/audiobooks/Books` read-only under `holyarrs-audiobooks`. Open an audiobook request, select **Link files**, and filter by title, filename, or folder. Folio streams files in place.
+
+To disable this mount, set the GitHub `infrastructure` variable `FOLIO_HOLYARRS_MEDIA` to `false`. To choose another source, set `FOLIO_HOLYARRS_MEDIA_PATH` to a directory beneath `/srv/homelab/video-data/media` on the same filesystem. Apply either setting by rerunning **Deploy**. Changing the source directory can invalidate previously linked paths.
+
+For a standalone Docker host, set `FOLIO_HOLYARRS_MEDIA_PATH` to the existing media directory and use `docker compose -f compose.yaml -f compose.holyarrs.yaml up --build -d`.
+
 ## Run the full stack with Docker
 
 ```sh

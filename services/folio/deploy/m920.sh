@@ -7,6 +7,28 @@ export FOLIO_PUBLIC_URL=https://folio.shelfgoblin.dev
 export FOLIO_AUTHENTIK_ISSUER=https://auth.shelfgoblin.dev/application/o/folio/
 export FOLIO_QBIT_USER=admin
 
+compose=(docker compose --project-name folio -f compose.yaml -f compose.m920.yaml)
+case "${FOLIO_HOLYARRS_MEDIA:-true}" in
+  true)
+    bash ../../scripts/check-m920-video-storage.sh
+    media_root=/srv/homelab/video-data/media
+    requested_path=${FOLIO_HOLYARRS_MEDIA_PATH:-"$media_root/audiobooks/Books"}
+    shared_path=$(realpath -e -- "$requested_path")
+    if [[ "$shared_path" != "$media_root/"* || ! -d "$shared_path" ||
+          $(findmnt -rn -T "$shared_path" -o TARGET) != /srv/homelab/video-data ]]; then
+      echo "HolyArrs media must be a directory on the m920 video-data media filesystem." >&2
+      exit 1
+    fi
+    export FOLIO_HOLYARRS_MEDIA_PATH="$shared_path"
+    compose+=(-f compose.holyarrs.yaml)
+    ;;
+  false) ;;
+  *)
+    echo "FOLIO_HOLYARRS_MEDIA must be true or false." >&2
+    exit 1
+    ;;
+esac
+
 docker network inspect homelab >/dev/null
 oidc_config=$(docker exec -i authentik-worker ak shell < deploy/reconcile-authentik.py |
   sed -n 's/^FOLIO_OIDC_CONFIG=//p')
@@ -21,7 +43,7 @@ FOLIO_QBIT_PASSWORD=$(docker run --rm --network none --user 0:0 \
   --mount type=bind,source=/srv/homelab/media,target=/media \
   node:24-alpine sh -ec '
     umask 077
-    mkdir -p /appdata/folio /appdata/folio-qbittorrent /appdata/folio-deploy /media/folio/library/.downloads /media/folio/downloads
+    mkdir -p /appdata/folio /appdata/folio-qbittorrent /appdata/folio-deploy /media/folio/library/.downloads /media/folio/library/holyarrs-audiobooks /media/folio/downloads
     chown 1000:1000 /appdata/folio /media/folio/library /media/folio/downloads
     chmod 0750 /media/folio
     chown 1000:1000 /media/folio
@@ -41,10 +63,26 @@ FOLIO_QBIT_PASSWORD=$(docker run --rm --network none --user 0:0 \
 export FOLIO_QBIT_PASSWORD
 printf '::add-mask::%s\n' "$FOLIO_QBIT_PASSWORD"
 
-compose=(docker compose --project-name folio -f compose.yaml -f compose.m920.yaml)
 node .github/verify-deployment.mjs preflight
 "${compose[@]}" config --quiet
 "${compose[@]}" up --build --detach --wait --wait-timeout 90
+if [[ ${FOLIO_HOLYARRS_MEDIA:-true} == true ]]; then
+  container=$("${compose[@]}" ps -q folio)
+  docker inspect --format '{{json .Mounts}}' "$container" |
+    jq -e --arg path "$FOLIO_HOLYARRS_MEDIA_PATH" '
+      any(.[]; .Source == $path and .Destination == "/data/media/holyarrs-audiobooks" and .RW == false)
+    ' >/dev/null
+  "${compose[@]}" exec -T folio node --input-type=module -e '
+    import { access, opendir } from "node:fs/promises";
+    import { constants } from "node:fs";
+    const path = "/data/media/holyarrs-audiobooks";
+    await access(path, constants.R_OK | constants.X_OK);
+    const directory = await opendir(path);
+    await directory.read();
+    await directory.close();
+    console.log("Folio can read the HolyArrs audiobook volume through its read-only mount.");
+  '
+fi
 node .github/verify-deployment.mjs live
 "${compose[@]}" exec -T folio node --input-type=module -e '
   import { downloader } from "./downloader.mjs";

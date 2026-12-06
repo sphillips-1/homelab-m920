@@ -144,6 +144,10 @@ function manual() {
 async function attach(title) {
   const files = [...new Set([...await api('files'), ...title.files])];
   const pattern = title.format === 'ebook' ? /\.(epub|pdf)$/i : /\.(mp3|m4[ab]|ogg|opus|flac|wav)$/i;
+  const filter = make('input');
+  filter.type = 'search';
+  filter.placeholder = 'Filter by filename or folder';
+  filter.setAttribute('aria-label', 'Filter files by filename or folder');
   const list = make('div', null, 'file-list');
   const options = files.filter(file => pattern.test(file)).map(file => {
     const label = make('label');
@@ -158,7 +162,19 @@ async function attach(title) {
   const hint = make('p', options.length
     ? 'Select the files for this title. Audiobook tracks play in filename order.'
     : 'Place supported files in the Folio media folder, then reopen this dialog.');
-  showEditor(title.title, [hint, list], 'Link files', options.length ? () => api('titles/' + title.id + '/files', 'PUT', {
+  const noMatches = make('p', 'No files match your filter.');
+  noMatches.hidden = true;
+  filter.addEventListener('input', () => {
+    const query = filter.value.trim().toLowerCase();
+    let visible = 0;
+    for (const option of options) {
+      const matches = option.value.toLowerCase().includes(query);
+      option.parentElement.hidden = !matches;
+      if (matches) visible++;
+    }
+    noMatches.hidden = visible > 0;
+  });
+  showEditor(title.title, options.length ? [hint, filter, list, noMatches] : [hint], 'Link files', options.length ? () => api('titles/' + title.id + '/files', 'PUT', {
     files: options.filter(option => option.checked).map(option => option.value)
   }) : null);
 }
