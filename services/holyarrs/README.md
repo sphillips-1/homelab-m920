@@ -77,3 +77,17 @@ Audiobookshelf catalog and open an item in Audiobookshelf for playback. HolyArrs
 reads title, author, and narrator through the private downloader gateway. The
 existing importer holds the Audiobookshelf credential and serves the read-only
 catalog. The book files and listening state stay with Audiobookshelf.
+
+## Automatic releases
+
+The HolyArrs Release workflow checks for new stable upstream releases and
+changes to `sphillips-1/HolyArrs` on `codex/holyarrs-auto` every 30 minutes.
+It combines those sources, builds the merged image, runs the audiobook and
+route contract tests, and checks the audiobook gateway before replacing the
+HolyArrs container. The deployment uses the existing `infrastructure` environment.
+Unchanged healthy builds are skipped. The source archive and both Git revisions
+are recorded in GitHub Actions.
+
+If an upstream merge conflicts, merge that release into `codex/holyarrs-auto`
+and resolve the conflicts there. The next scheduled check picks up the fix.
+You can also run HolyArrs Release manually from GitHub Actions.
