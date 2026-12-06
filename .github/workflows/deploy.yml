@@ -40,6 +40,12 @@ jobs:
             docker compose -f "${compose_file}" config --quiet
           done < <(find services -name compose.yml -type f -print | sort)
           docker compose -f services/jellyfin/compose.yml -f services/jellyfin/compose.video.yml config --quiet
+      - name: Validate Folio on m920
+        working-directory: services/folio
+        run: |
+          docker compose --project-name folio -f compose.yaml -f compose.m920.yaml config --quiet
+          bash -n deploy/m920.sh
+          node --check .github/verify-deployment.mjs
       - name: Check shell scripts
         run: shellcheck scripts/*.sh
       - name: Check Compose storage, ports, and optional profiles
@@ -229,3 +235,10 @@ jobs:
               docker exec -i --user 1000:1000 audiobook-importer python -B /app/configure_discord_approval.py
             docker restart --time 60 audiobook-importer
           fi
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Deploy Folio with authentik on m920
+        working-directory: /opt/homelab/services/folio
+        run: bash deploy/m920.sh

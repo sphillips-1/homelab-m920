@@ -17,6 +17,8 @@ ingress:
     service: http://audiobookshelf-gateway:80
   - hostname: books.__DOMAIN__
     service: http://authentik-server:9000
+  - hostname: folio.__DOMAIN__
+    service: http://folio:6270
   - hostname: goblin.__DOMAIN__
     service: http://authentik-server:9000
   - hostname: holyarrs.__DOMAIN__

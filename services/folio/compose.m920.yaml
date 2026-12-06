@@ -1,0 +1,40 @@
+services:
+  folio:
+    networks:
+      default:
+      homelab:
+        aliases:
+          - folio
+    volumes:
+      - type: bind
+        source: /srv/homelab/appdata/folio
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/homelab/media/folio/library
+        target: /data/media
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/homelab/media/folio/downloads
+        target: /data/media/.downloads
+        read_only: true
+        bind:
+          create_host_path: false
+  qbittorrent:
+    volumes:
+      - type: bind
+        source: /srv/homelab/appdata/folio-qbittorrent
+        target: /config
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/homelab/media/folio/downloads
+        target: /downloads
+        bind:
+          create_host_path: false
+
+networks:
+  homelab:
+    external: true

@@ -1,0 +1,406 @@
+const shelf = [
+  ['Pride and Prejudice', 'Jane Austen', '9780141439518'],
+  ['The Hobbit', 'J. R. R. Tolkien', '9780547928227'],
+  ['Jane Eyre', 'Charlotte Brontë', '9780141441146'],
+  ['Frankenstein', 'Mary Shelley', '9780141439471'],
+  ['The Left Hand of Darkness', 'Ursula K. Le Guin', '9780441478125'],
+  ['Parable of the Sower', 'Octavia E. Butler', '9781538732182']
+].map(([title, author, isbn]) => ({ title, author, cover: 'isbn:' + isbn }));
+
+const select = selector => document.querySelector(selector);
+const make = (tag, value, className) => {
+  const element = document.createElement(tag);
+  if (value) element.textContent = value;
+  if (className) element.className = className;
+  return element;
+};
+const button = (label, action, className) => {
+  const element = make('button', label, className);
+  element.type = 'button';
+  element.addEventListener('click', action);
+  return element;
+};
+const dialog = select('#dialog');
+const fields = select('#fields');
+const editor = select('#editor');
+const dialogStatus = select('#dialog-status');
+const save = select('#save');
+const status = select('#status');
+const formats = { ebook: 'Ebook', audio: 'Audiobook' };
+let titles = [];
+let results = shelf;
+let query = '';
+let filter = 'all';
+let searchVersion = 0;
+let submitEditor;
+let authenticated = false;
+let setup = false;
+let authentikEnabled = false;
+
+async function api(path, method = 'GET', data) {
+  const response = await fetch('/api/' + path, {
+    method,
+    headers: data ? { 'Content-Type': 'application/json' } : {},
+    body: data && JSON.stringify(data)
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('auth')) {
+      showAccount(false);
+    }
+    throw new Error(result.error);
+  }
+  return result;
+}
+
+function showAccount(needsSetup) {
+  setup = needsSetup;
+  authenticated = false;
+  searchVersion++;
+  titles = [];
+  results = shelf;
+  query = '';
+  if (dialog.open) dialog.close();
+  for (const id of ['workspace', 'navigation', 'manual', 'logout']) select('#' + id).hidden = true;
+  select('#items').replaceChildren();
+  select('#account').hidden = false;
+  select('#account-form').hidden = authentikEnabled;
+  select('#authentik-link').hidden = !authentikEnabled;
+  select('#account-heading').textContent = setup ? 'Create your owner account' : 'Sign in to Folio';
+  select('#account-submit').textContent = setup ? 'Create account' : 'Sign in';
+  const password = select('#account-form [name=password]');
+  password.autocomplete = setup ? 'new-password' : 'current-password';
+  password.minLength = setup ? 12 : 1;
+}
+
+async function enterWorkspace() {
+  authenticated = true;
+  select('#account').hidden = true;
+  for (const id of ['workspace', 'navigation', 'manual', 'logout']) select('#' + id).hidden = false;
+  status.textContent = '';
+  render();
+  await refresh();
+}
+
+select('#account-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = select('#account-submit');
+  const message = select('#account-status');
+  submit.disabled = true;
+  message.textContent = '';
+  const form = event.currentTarget;
+  try {
+    await api(setup ? 'auth/setup' : 'auth/login', 'POST', Object.fromEntries(new FormData(form)));
+    form.reset();
+    try { await enterWorkspace(); } catch (problem) { report(problem); }
+  } catch (problem) {
+    if (setup && problem.message === 'The owner account already exists.') showAccount(false);
+    message.textContent = problem.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+select('#logout').addEventListener('click', async () => {
+  try {
+    await api('auth/logout', 'POST', {});
+    showAccount(false);
+    select('#account-status').textContent = '';
+  } catch (problem) { report(problem); }
+});
+
+async function refresh() {
+  titles = await api('titles');
+  render();
+}
+
+function showEditor(title, elements, label, submit) {
+  select('#dialog-title').textContent = title;
+  fields.replaceChildren(...elements);
+  dialogStatus.textContent = '';
+  save.textContent = label;
+  save.disabled = !submit;
+  submitEditor = submit;
+  dialog.showModal();
+}
+
+function manual() {
+  const title = make('input');
+  title.required = true;
+  title.maxLength = 400;
+  const author = make('input');
+  author.maxLength = 400;
+  const format = make('select');
+  for (const [key, label] of Object.entries(formats)) format.add(new Option(label, key));
+  const inputs = [['Title', title], ['Author', author], ['Format', format]].map(([label, input]) => {
+    const container = make('label', label, 'stack');
+    container.append(input);
+    return container;
+  });
+  showEditor('Add a title', inputs, 'Request title', () =>
+    api('titles', 'POST', { title: title.value, author: author.value, format: format.value }));
+}
+
+async function attach(title) {
+  const files = [...new Set([...await api('files'), ...title.files])];
+  const pattern = title.format === 'ebook' ? /\.(epub|pdf)$/i : /\.(mp3|m4[ab]|ogg|opus|flac|wav)$/i;
+  const list = make('div', null, 'file-list');
+  const options = files.filter(file => pattern.test(file)).map(file => {
+    const label = make('label');
+    const checkbox = make('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = file;
+    checkbox.checked = title.files.includes(file);
+    label.append(checkbox, make('span', file));
+    list.append(label);
+    return checkbox;
+  });
+  const hint = make('p', options.length
+    ? 'Select the files for this title. Audiobook tracks play in filename order.'
+    : 'Place supported files in the Folio media folder, then reopen this dialog.');
+  showEditor(title.title, [hint, list], 'Link files', options.length ? () => api('titles/' + title.id + '/files', 'PUT', {
+    files: options.filter(option => option.checked).map(option => option.value)
+  }) : null);
+}
+
+function submitMagnet(title) {
+  const magnet = make('input');
+  magnet.placeholder = 'magnet:?xt=urn:btih:…';
+  magnet.required = true;
+  magnet.maxLength = 8192;
+  const label = make('label', 'Magnet link', 'stack');
+  label.append(magnet);
+  showEditor(title.title, [label], 'Send to qBittorrent', () =>
+    api('titles/' + title.id + '/download', 'POST', { magnet: magnet.value.trim() }));
+}
+
+async function inspectDownload(title) {
+  const path = 'titles/' + title.id + '/download';
+  const download = await api(path);
+  const actions = make('div', null, 'actions');
+  actions.append(button('Refresh status', async event => {
+    const control = event.currentTarget;
+    control.disabled = true;
+    try {
+      const updated = await api(path);
+      if (!dialog.open || !actions.isConnected) return;
+      dialog.close();
+      showDownload(updated);
+    } catch (problem) {
+      if (actions.isConnected) dialogStatus.textContent = problem.message;
+    } finally {
+      control.disabled = false;
+    }
+  }, 'outline'));
+  function showDownload(current) {
+    const summary = current.state === 'Awaiting submission'
+      ? 'qBittorrent has yet to report this torrent. You can retry the same magnet.'
+      : 'qBittorrent · ' + Math.round(current.progress * 100) + '% · ' + current.state;
+    const retry = button('Retry magnet', () => {
+      dialog.close();
+      submitMagnet(title);
+    }, 'outline');
+    showEditor(title.title, [make('p', summary), actions, ...(!current.complete ? [retry] : [])],
+      'Link completed files', current.complete ? () => api(path, 'PUT', {}) : null);
+  }
+  showDownload(download);
+}
+
+function report(problem) {
+  status.textContent = problem.message;
+}
+
+editor.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!submitEditor || save.disabled) return;
+  save.disabled = true;
+  select('#close').disabled = true;
+  try {
+    await submitEditor();
+    dialog.close();
+    try { await refresh(); } catch (problem) { report(problem); }
+  } catch (problem) {
+    dialogStatus.textContent = problem.message;
+  } finally {
+    save.disabled = false;
+    select('#close').disabled = false;
+  }
+});
+dialog.addEventListener('cancel', event => {
+  if (select('#close').disabled) event.preventDefault();
+});
+select('#close').addEventListener('click', () => dialog.close());
+select('#manual').addEventListener('click', manual);
+
+function coverFor(item) {
+  const cover = make('div', null, 'cover');
+  cover.append(make('span', item.title));
+  if (item.cover) {
+    const [kind, value] = item.cover.split(':');
+    const img = make('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => img.remove());
+    img.src = 'https://covers.openlibrary.org/b/' + kind + '/' + value + '-M.jpg?default=false';
+    cover.append(img);
+  }
+  return cover;
+}
+
+function cardFor(item) {
+  const card = make('article', null, 'card');
+  const actions = make('div', null, 'actions');
+  card.append(coverFor(item), make('h3', item.title), make('p', item.author), actions);
+  const key = item.work ?? 'manual:' + JSON.stringify([item.title.toLowerCase(), item.author.toLowerCase()]);
+  for (const [format, label] of Object.entries(formats)) {
+    const existing = titles.find(title => title.work === key && title.format === format);
+    const request = button(existing ? (existing.files.length ? label + ' available' : label + ' requested') : '+ ' + label, async () => {
+      request.disabled = true;
+      try {
+        await api('titles', 'POST', { ...item, format });
+        await refresh();
+        status.textContent = item.title + ' added to Requests.';
+      } catch (problem) {
+        request.disabled = false;
+        report(problem);
+      }
+    }, 'outline');
+    request.disabled = Boolean(existing);
+    actions.append(request);
+  }
+  return card;
+}
+
+function rowFor(item) {
+  const row = make('article', null, 'row');
+  const info = make('div');
+  info.append(make('h3', item.title), make('p', [item.author, formats[item.format]].filter(Boolean).join(' · ')));
+  if (item.files.length) {
+    const tracks = make('ol');
+    let previous;
+    item.files.forEach((file, index) => {
+      const entry = make('li');
+      const url = '/api/titles/' + item.id + '/files/' + index;
+      const link = make('a', file.split('/').pop());
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      entry.append(link);
+      if (item.format === 'audio') {
+        const audio = make('audio');
+        audio.controls = true;
+        audio.preload = 'none';
+        audio.src = url;
+        if (previous) previous.addEventListener('ended', () => audio.play().catch(() => {}));
+        previous = audio;
+        audio.addEventListener('play', () => {
+          document.querySelectorAll('audio').forEach(player => { if (player !== audio) player.pause(); });
+        });
+        entry.append(audio);
+      }
+      tracks.append(entry);
+    });
+    info.append(tracks);
+  }
+  const actions = make('div', null, 'actions');
+  actions.append(
+    button(item.files.length ? 'Edit linked files' : 'Link files', async () => {
+      try { await attach(item); } catch (problem) { report(problem); }
+    }, 'outline'),
+    button(item.files.length ? 'Remove' : 'Cancel request', () => {
+      const note = make('p', item.files.length ? 'Remove this entry from your library. Your media files stay on disk.' : 'Remove this title from your request queue.');
+      showEditor(item.title, [note], item.files.length ? 'Remove title' : 'Cancel request',
+        () => api('titles/' + item.id, 'DELETE', {}));
+    }, 'outline')
+  );
+  if (!item.files.length && (item.downloaderEnabled || item.hasDownload)) {
+    actions.prepend(button(item.hasDownload ? 'Download status' : 'Download from magnet', async () => {
+      try {
+        if (item.hasDownload) await inspectDownload(item);
+        else submitMagnet(item);
+      } catch (problem) { report(problem); }
+    }, 'outline'));
+  }
+  row.append(info, actions);
+  return row;
+}
+
+function render() {
+  if (!authenticated) return;
+  const page = ['library', 'requests'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
+  const discover = page === 'discover';
+  select('#hero').hidden = !discover;
+  document.querySelectorAll('nav a').forEach(link => {
+    if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  select('#count').textContent = titles.filter(title => !title.files.length).length || '';
+  select('#heading').textContent = discover ? (query ? 'Search results' : 'Browse titles') : page === 'library' ? 'Your library' : 'Requested titles';
+  const filters = select('#filters');
+  filters.replaceChildren();
+  if (!discover) {
+    for (const [value, label] of Object.entries({ all: 'All formats', ebook: 'Ebooks', audio: 'Audiobooks' })) {
+      const chip = button(label, () => { filter = value; render(); }, 'outline');
+      chip.setAttribute('aria-pressed', String(value === filter));
+      filters.append(chip);
+    }
+  }
+  const items = discover ? results : titles.filter(title =>
+    Boolean(title.files.length) === (page === 'library') && (filter === 'all' || title.format === filter));
+  const view = select('#items');
+  view.className = discover && items.length ? 'grid' : '';
+  const empty = discover ? 'No matching titles.' : page === 'library'
+    ? 'Link media files to a request to add it to your library.'
+    : 'Request an ebook or audiobook from Discover, or add a title manually.';
+  view.replaceChildren(...(items.length ? items.map(discover ? cardFor : rowFor) : [make('p', empty, 'empty')]));
+}
+
+select('#search').addEventListener('submit', async event => {
+  event.preventDefault();
+  const entered = new FormData(event.currentTarget).get('q').trim();
+  const version = ++searchVersion;
+  if (!entered) return;
+  status.textContent = 'Searching Open Library…';
+  try {
+    const found = await api('search?q=' + encodeURIComponent(entered));
+    if (version !== searchVersion) return;
+    query = entered;
+    results = found;
+    render();
+    status.textContent = found.length ? 'Matches for “' + query + '”' : '';
+  } catch (problem) {
+    if (version === searchVersion) report(problem);
+  }
+});
+addEventListener('hashchange', () => {
+  filter = 'all';
+  searchVersion++;
+  status.textContent = '';
+  render();
+});
+try {
+  const state = await api('auth');
+  authentikEnabled = state.authentik;
+  const url = new URL(location.href);
+  const ssoResult = url.searchParams.get('sso');
+  if (ssoResult) {
+    url.searchParams.delete('sso');
+    history.replaceState(null, '', url);
+  }
+  if (state.authenticated) await enterWorkspace();
+  else {
+    showAccount(state.setup);
+    if (authentikEnabled && ssoResult) {
+      const messages = {
+        busy: 'Too many sign-in attempts are in progress. Try again shortly.',
+        unavailable: 'Could not connect to authentik. Try again or check the provider settings.',
+        denied: 'This authentik account is unauthorized for Folio.'
+      };
+      select('#account-status').textContent = Object.hasOwn(messages, ssoResult)
+        ? messages[ssoResult] : 'Authentik sign-in did not complete. Start sign-in again.';
+    }
+  }
+} catch (problem) {
+  showAccount(false);
+  select('#account-status').textContent = problem.message;
+}
