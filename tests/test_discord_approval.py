@@ -27,7 +27,7 @@ class ApprovalTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         source = self.root / 'complete' / 'Author - Title'
         source.mkdir(parents=True)
-        (source / 'book.m4b').write_bytes(b'fixture')
+        (source / 'movie.mkv').write_bytes(b'fixture')
         def database():
             db = sqlite3.connect(self.root / 'jobs.sqlite')
             db.row_factory = sqlite3.Row
@@ -36,20 +36,18 @@ class ApprovalTests(unittest.TestCase):
             db.execute('CREATE TABLE jobs (id TEXT,source TEXT,status TEXT)')
             db.execute('CREATE TABLE reviews (id TEXT,author TEXT,title TEXT,metadata TEXT,expires REAL)')
             db.commit()
-        self.match = {'author': 'Author', 'title': 'Title', 'metadata': {
-            'title': 'Title', 'authors': ['Author'], 'narrators': ['Narrator']}}
+        self.match = {'author': 'Movie', 'title': 'Title', 'metadata': {
+            'kind': 'movie', 'title': 'Title', 'year': 2024, 'provider_ids': {'Tmdb': '1'}}}
         self.app = types.SimpleNamespace(
             STATE=self.root, DOWNLOADS=self.root, lock=threading.Lock(), database=database,
-            catalog=Mock(return_value=[{'source': source.name}]),
-            source_files=lambda path: [(path / 'book.m4b', (path / 'book.m4b').stat().st_size,
-                                       (path / 'book.m4b').stat().st_mtime_ns)],
+            catalog=Mock(return_value=[{'source': source.name, 'kind': 'movie'}]),
+            source_files=lambda path: [(path / 'movie.mkv', (path / 'movie.mkv').stat().st_size,
+                                       (path / 'movie.mkv').stat().st_mtime_ns)],
             metadata_search=Mock(return_value=[self.match]),
             start_job=Mock(return_value={'id': 'job1'}))
         self.app.component = lambda value: value
-        self.app.AUDIO = {'.m4b', '.mp3', '.ogg'}
-        self.app.existing_book = Mock(return_value=None)
-        self.app.source_identity = Mock(return_value={})
-        self.app.media_kind = Mock(return_value='audiobook')
+        self.app.existing_video = Mock(return_value=None)
+        self.app.media_kind = Mock(return_value='movie')
         self.app.media_name = Mock(return_value='Title')
         self.app.media_year = Mock(return_value=None)
         self.config = {'channel_id': '123', 'notify_user_id': '456',
@@ -85,41 +83,21 @@ class ApprovalTests(unittest.TestCase):
         posts = [call for call in self.discord.request.call_args_list if call.args[0] == 'POST']
         self.assertEqual(len(posts), 1)
         self.assertEqual(posts[0].args[2]['allowed_mentions']['users'], ['456'])
-        self.assertIn('Narrator', posts[0].args[2]['content'])
+        self.assertIn('Jellyfin', posts[0].args[2]['content'])
 
-    def prepare_librivox(self, archive_id):
-        self.app.catalog.return_value[0]['librivox_editions'] = ['253']
-        with patch.object(module.urllib.request, 'urlopen') as lookup:
-            lookup.return_value.__enter__.return_value.read.return_value = json.dumps({
-                'books': [{'id': '253', 'title': 'Title',
-                           'authors': [{'first_name': 'Author'}], 'num_sections': '37',
-                           'url_zip_file': f'https://archive.org/compress/{archive_id}/formats=file'}]
-            }).encode()
-            return self.prepare()
-
-    def test_verified_librivox_download_imports_without_discord_approval(self):
-        self.queue = module.ReviewQueue(self.app, None)
-        row = self.prepare_librivox(self.app.catalog.return_value[0]['source'])
-        self.assertEqual(row['status'], 'importing')
-        self.app.start_job.assert_called_once()
+    def test_legacy_audiobook_review_is_unavailable(self):
+        row = self.prepare()
+        self.queue.update(row['id'], status='approved', media_kind='audiobook', actor='LibriVox')
+        self.app.catalog.return_value = []
+        self.discord.reset_mock()
+        self.queue.tick()
+        self.app.start_job.assert_not_called()
         self.discord.request.assert_not_called()
-        self.app.metadata_search.assert_not_called()
-
-    def test_conflicting_librivox_archive_goes_to_review(self):
-        row = self.prepare_librivox('another_archive')
-        self.assertEqual(row['status'], 'needs_review')
-        self.assertIn('does not match', module.reviews(self.app)[0]['reason'])
-        self.app.start_job.assert_not_called()
-
-    def test_multiple_librivox_formats_go_to_review(self):
-        source = self.app.catalog.return_value[0]['source']
-        collect = self.app.source_files
-        self.app.source_files = lambda path: collect(path) + [(path / 'chapter.mp3', 10, 1)]
-        row = self.prepare_librivox(source)
-        self.assertEqual(row['status'], 'needs_review')
-        self.assertIn('one complete recording format', module.reviews(self.app)[0]['reason'])
-        self.app.start_job.assert_not_called()
-
+        self.assertEqual(module.reviews(self.app), [])
+        with self.assertRaisesRegex(ValueError, 'Review not found'):
+            module.reviews(self.app, row['id'])
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            module.manual_job(self.app, row['id'], row['source'])
 
     def test_unauthorized_votes_are_ignored(self):
         self.prepare()
@@ -127,7 +105,7 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual(self.row()['status'], 'pending')
         self.app.start_job.assert_not_called()
 
-    def test_approval_uses_stored_metadata_and_copies_once(self):
+    def test_approval_uses_stored_metadata_and_moves_once(self):
         self.prepare()
         self.vote(module.CHOICES[0], {'456'})
         self.assertEqual(self.row()['status'], 'approved')
@@ -149,7 +127,7 @@ class ApprovalTests(unittest.TestCase):
         self.queue.tick()
         self.assertEqual(self.row()['status'], 'rejected')
         self.app.start_job.assert_not_called()
-        self.assertTrue((self.root / 'complete' / 'Author - Title' / 'book.m4b').exists())
+        self.assertTrue((self.root / 'complete' / 'Author - Title' / 'movie.mkv').exists())
         posts = [call for call in self.discord.request.call_args_list if call.args[0] == 'POST']
         self.assertEqual(len(posts), 2)
         reply = posts[-1].args[2]
@@ -157,8 +135,8 @@ class ApprovalTests(unittest.TestCase):
         self.assertIn('/imports/?review=' + self.row()['id'], reply['content'])
         self.assertEqual(module.reviews(self.app)[0]['id'], self.row()['id'])
         detail = module.reviews(self.app, self.row()['id'])
-        self.assertEqual(detail['files'][0]['path'], 'book.m4b')
-        self.assertEqual(detail['matches'][0]['metadata']['narrators'], ['Narrator'])
+        self.assertEqual(detail['files'][0]['path'], 'movie.mkv')
+        self.assertEqual(detail['matches'][0]['metadata']['provider_ids'], {'Tmdb': '1'})
 
     def test_manual_import_resolves_review_and_tracks_job(self):
         self.prepare()
@@ -192,7 +170,7 @@ class ApprovalTests(unittest.TestCase):
     def test_changed_source_invalidates_approval(self):
         self.prepare()
         self.vote(module.CHOICES[0], {'456'})
-        (self.root / 'complete' / 'Author - Title' / 'book.m4b').write_bytes(b'changed')
+        (self.root / 'complete' / 'Author - Title' / 'movie.mkv').write_bytes(b'changed')
         self.queue.tick()
         self.queue.tick()
         self.assertEqual(self.row()['status'], 'source_changed')
@@ -224,7 +202,7 @@ class ApprovalTests(unittest.TestCase):
         self.assertIn('No usable metadata match', self.queue.content(self.row()))
 
     def test_existing_library_book_is_not_announced(self):
-        self.app.existing_book.return_value = 'Author/Title'
+        self.app.existing_video.return_value = 'Author/Title'
         self.prepare()
         self.assertEqual(self.row()['status'], 'already_in_library')
         self.discord.request.assert_not_called()
@@ -234,7 +212,7 @@ class ApprovalTests(unittest.TestCase):
         self.prepare()
         self.vote(module.REJECT, {'456'})
         self.queue.tick()  # rejection reply
-        self.app.existing_book.return_value = 'Author/Title'
+        self.app.existing_video.return_value = 'Author/Title'
         self.queue.tick()
         self.queue.tick()
         self.assertEqual(self.row()['status'], 'already_in_library')
@@ -247,7 +225,7 @@ class ApprovalTests(unittest.TestCase):
     def test_approved_metadata_is_rechecked_against_library(self):
         self.prepare()
         self.vote(module.CHOICES[0], {'456'})
-        self.app.existing_book.side_effect = lambda source, metadata=None: 'Author/Title' if metadata else None
+        self.app.existing_video.side_effect = lambda source, metadata=None: 'Author/Title' if metadata else None
         self.queue.tick()  # update original message
         self.queue.tick()  # final metadata duplicate check
         self.assertEqual(self.row()['status'], 'already_in_library')

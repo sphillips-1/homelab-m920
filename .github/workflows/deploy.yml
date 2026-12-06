@@ -88,8 +88,6 @@ jobs:
         run: python3 -B tests/test_audiobook_importer.py
       - name: Test Jellyfin media transfers
         run: python3 -B tests/test_video_import.py
-      - name: Test audiobook duplicate detection
-        run: python3 -B tests/test_duplicate_detection.py
       - name: Test Discord audiobook approvals
         run: python3 -B tests/test_discord_approval.py
       - name: Test deployment and rollback in an isolated container

@@ -56,11 +56,8 @@ services:
         condition: service_healthy
         restart: true
     env_file:
-      - ../authentik/.env.invitation
       - ../jellyfin/.intro-skipper.env
     environment:
-      IMPORT_LIBRARY: /audiobooks/Books
-      IMPORT_STAGING: /audiobooks/.audiobook-imports
       IMPORT_VIDEO_ROOT: /jellymedia
       JELLYFIN_URL: http://jellyfin:8096
     command: ["python", "-B", "/app/importer.py"]
@@ -77,11 +74,6 @@ services:
       - type: bind
         source: /srv/homelab/media/torrents-m920
         target: /downloads
-        bind:
-          create_host_path: false
-      - type: bind
-        source: /srv/homelab/media/audiobooks
-        target: /audiobooks
         bind:
           create_host_path: false
       - type: bind

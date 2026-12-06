@@ -51,12 +51,13 @@ def guess(source, files):
 
 
 def ready(app):
-    app.storage_ready()
+    app.storage_ready(MEDIA_ROOT)
     roots = [MEDIA_ROOT / name for name in ('movies', 'tv', '.jellyfin-imports')]
     if MEDIA_ROOT.is_symlink() or any(p.is_symlink() or not p.is_dir() for p in roots):
         raise ValueError('The Jellyfin library or staging mount is unavailable.')
-    if any(p.stat().st_dev != app.LIBRARY.stat().st_dev for p in roots):
-        raise ValueError('Jellyfin and audiobook libraries must be on the expected library drive.')
+    device = MEDIA_ROOT.stat().st_dev
+    if any(p.stat().st_dev != device for p in roots):
+        raise ValueError('Jellyfin libraries must be on the expected library drive.')
 
 
 def safe_path(path, base=None):

@@ -6,64 +6,10 @@ The **Import media** tile detects movies and `S01E01` TV episodes, searches
 Jellyfin metadata, and uses the existing Discord approvals. Approval moves
 verified video/subtitles to the movie or TV library, stops seeding, and removes
 the corresponding torrent records and verified source files. Rejection leaves
-the source untouched and links to manual review. Audiobooks still copy and seed.
+the source untouched and links to manual review.
 See [transfer rules, storage and recovery](../../docs/jellyfin-media-approval.md).
 
-## Discord metadata approval
-
-Completed audiobook downloads can be automatically prepared for Anna's approval
-in **#media-approval**. Numbered reactions approve a specific metadata edition;
-rejection queues the download for deeper validation in the **Metadata review**
-Authentik tile and replies with a direct item link. Files remain on USB for seeding.
-See [setup, behavior and recovery](../../docs/audiobook-metadata-approval.md).
-Activation requires the private bot configuration and GitHub Actions deployment.
-
-## Import audiobooks
-
-The standalone audiobook import workflow is deprecated. These steps describe
-the legacy workflow.
-
-Open the **Import audiobooks** Authentik tile or
-`https://torrents.shelfgoblin.dev/imports/`. Choose a completed audiobook,
-enter its author and title. Metadata suggestions load automatically after a short
-pause. Review the narrator/edition/series, choose **Use this metadata**, then
-click **Approve and import**. Every import requires your explicit approval;
-search results never start a copy. **Search again** retries a lookup. Changing
-the download, author, title or provider clears the selection and prepares new
-suggestions. Superseded searches are cancelled and stale responses ignored.
-Audible, Google
-Books and Open Library use the deployed ABS search API without importing any
-file. An explicit manual confirmation is available when no match is suitable.
-Editing the author/title invalidates a chosen match; review records expire
-after one hour. Selected metadata is written to the copied `metadata.json`
-before publication, preserving existing chapter information and USB originals.
-Matches are suggestions; they do not verify that the audio is the same edition.
-
-The importer
-copies audio, covers and companion metadata into `Books/Author/Title` on the
-large library drive, then requests the existing Audiobookshelf library scan.
-Original USB files remain untouched for seeding. Imports run on the server
-even if the browser closes; the page shows recent results.
-
-Place one audiobook per top-level folder in the USB's `complete` directory,
-or use a standalone audio file. Extract ZIP/RAR archives first. Incomplete or
-checking torrents, symlinks and existing author/title destinations are refused.
-Only one copy runs at a time. Partial copies are staged outside the watched
-library in `/srv/homelab/storage/.audiobook-imports` and published after the
-copy finishes. Jobs persist under `/srv/homelab/appdata/audiobook-importer`.
-An interrupted import is flagged for review; source files are always preserved.
-
-The importer listens only on shared-container loopback. Its gateway checks
-Authentik and supplies verified email/group headers. Access requires the same
-`torrent-users` membership as qBittorrent, currently granted only to the owner.
-POST imports require a same-origin JSON request. USB access is writable only
-so the approved video workflow can remove verified source files; audiobook
-imports continue to preserve originals. Library
-destination and staging mounts refuse automatic directory creation. Runtime
-checks prevent copying to a missing library mount. The importer reuses the
-existing protected ABS integration credential from `.env.invitation`; no new
-credential is stored in Git. If scanning fails after a successful copy, the
-result tells the owner to run **Scan** in Audiobookshelf.
+Standalone audiobook imports and approval have been retired.
 
 ## Dedicated torrent USB
 
