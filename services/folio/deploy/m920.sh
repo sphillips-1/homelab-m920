@@ -46,3 +46,8 @@ node .github/verify-deployment.mjs preflight
 "${compose[@]}" config --quiet
 "${compose[@]}" up --build --detach --wait --wait-timeout 90
 node .github/verify-deployment.mjs live
+"${compose[@]}" exec -T folio node --input-type=module -e '
+  import { downloader } from "./downloader.mjs";
+  await downloader.info("0000000000000000000000000000000000000000");
+  console.log("Folio authenticated to qBittorrent over the private Compose network.");
+'
