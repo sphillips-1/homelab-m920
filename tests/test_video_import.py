@@ -48,7 +48,7 @@ class VideoTests(unittest.TestCase):
             db = sqlite3.connect(self.media / 'state/imports.sqlite', factory=ClosingConnection)
             db.row_factory = sqlite3.Row
             return db
-        changes = [(app,'LIBRARY', self.media / 'audiobooks'), (app,'DOWNLOADS',self.downloads),
+        changes = [(app,'DOWNLOADS',self.downloads),
             (app,'STATE',self.media / 'state'), (app,'database',database),
             (app,'storage_ready',Mock()), (app,'torrents',Mock(return_value=[])),
             (video,'MEDIA_ROOT',self.media), (video,'matching',Mock(return_value=None)),
