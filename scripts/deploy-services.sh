@@ -193,7 +193,7 @@ if bash "${REPO_DIR}/scripts/check-m920-video-storage.sh"; then
     if [[ "$(docker inspect --format '{{.Config.Image}}' holyarrs-holyarrs-1 2>/dev/null || true)" == homelab/holyarrs:* ]]; then
         (
             umask 077
-            mkdir -p -m 0700 /srv/homelab/backups
+            mkdir -p /srv/homelab/backups
             backup=$(mktemp -d /srv/homelab/backups/holyarrs-fork.XXXXXXXX)
             docker stop holyarrs-holyarrs-1 >/dev/null
             trap 'docker start holyarrs-holyarrs-1 >/dev/null' EXIT
