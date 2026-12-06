@@ -1,0 +1,9 @@
+services:
+  folio:
+    volumes:
+      - type: bind
+        source: ${FOLIO_HOLYARRS_MEDIA_PATH:-/srv/homelab/video-data/media/audiobooks/Books}
+        target: /data/media/holyarrs-audiobooks
+        read_only: true
+        bind:
+          create_host_path: false
