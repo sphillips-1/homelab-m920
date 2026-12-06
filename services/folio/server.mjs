@@ -1,3 +1,4 @@
+import { mediaTypes as types } from './media-types.mjs';
 import { auth } from './auth.mjs';
 import { downloader, magnetHash } from './downloader.mjs';
 import { createServer } from 'node:http';
@@ -30,12 +31,6 @@ db.exec(`
   );
 `);
 
-const types = {
-  '.epub': 'application/epub+zip', '.pdf': 'application/pdf',
-  '.mp3': 'audio/mpeg', '.m4b': 'audio/mp4', '.m4a': 'audio/mp4',
-  '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac',
-  '.wav': 'audio/wav'
-};
 const assets = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],

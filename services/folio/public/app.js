@@ -143,7 +143,7 @@ function manual() {
 
 async function attach(title) {
   const files = [...new Set([...await api('files'), ...title.files])];
-  const pattern = title.format === 'ebook' ? /\.(epub|pdf)$/i : /\.(mp3|m4[ab]|ogg|opus|flac|wav)$/i;
+  const pattern = title.format === 'ebook' ? /\.(epub|pdf)$/i : /\.(mp3|m4[ab]|ogg|opus|flac|wav|aac|wma|mka|webm)$/i;
   const filter = make('input');
   filter.type = 'search';
   filter.placeholder = 'Filter by filename or folder';
