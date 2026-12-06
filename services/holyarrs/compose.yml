@@ -23,7 +23,7 @@ services:
     pull_policy: never
     restart: unless-stopped
     env_file:
-      - path: /srv/homelab/appdata/holyarrs-audiobooks/client.env
+      - path: ${HOLYARRS_AUDIOBOOK_ENV_FILE:-/srv/homelab/appdata/holyarrs-audiobooks/client.env}
         required: false
     environment:
       PUID: "1000"
