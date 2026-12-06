@@ -89,3 +89,16 @@ node .github/verify-deployment.mjs live
   await downloader.info("0000000000000000000000000000000000000000");
   console.log("Folio authenticated to qBittorrent over the private Compose network.");
 '
+
+
+
+if [[ ${FOLIO_HOLYARRS_MEDIA:-true} == true ]]; then
+  pending=$("${compose[@]}" exec -T folio node import-audiobooks.mjs --pending)
+  if [[ "$pending" == yes || ${FOLIO_REIMPORT_AUDIOBOOKS:-false} == true ]]; then
+    docker run --rm --network none --user 0:0 \
+      --mount type=bind,source=/srv/homelab/appdata/audiobookshelf,target=/catalog,readonly \
+      --mount "type=bind,source=$PWD/deploy/read-audiobookshelf-catalog.mjs,target=/read-catalog.mjs,readonly" \
+      node:24-alpine node /read-catalog.mjs |
+      "${compose[@]}" exec -T folio node import-audiobooks.mjs
+  fi
+fi

@@ -12,6 +12,10 @@ Application configuration is under `/srv/homelab/appdata/folio` and `/srv/homela
 
 ## Link audiobooks from HolyArrs storage
 
+The first m920 deployment with bulk import links the existing audiobooks into **Library**. It reads titles, authors, and track order from Audiobookshelf's catalog. It also links supported audio files outside the catalog using their folders. The import writes only to Folio's database and reports its counts in the deployment logs.
+
+To run the import again, set `FOLIO_REIMPORT_AUDIOBOOKS=true` in the GitHub `infrastructure` environment, rerun **Deploy**, and clear the variable afterward. The import reuses existing links instead of duplicating tracks.
+
 On m920, Folio mounts `/srv/homelab/video-data/media/audiobooks/Books` read-only under `holyarrs-audiobooks`. Open an audiobook request, select **Link files**, and filter by title, filename, or folder. Folio streams files in place.
 
 To disable this mount, set the GitHub `infrastructure` variable `FOLIO_HOLYARRS_MEDIA` to `false`. To choose another source, set `FOLIO_HOLYARRS_MEDIA_PATH` to a directory beneath `/srv/homelab/video-data/media` on the same filesystem. Apply either setting by rerunning **Deploy**. Changing the source directory can invalidate previously linked paths.
