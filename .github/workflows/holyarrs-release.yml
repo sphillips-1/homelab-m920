@@ -1,0 +1,115 @@
+name: HolyArrs Release
+
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/holyarrs-release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      fork: ${{ steps.source.outputs.fork }}
+      upstream: ${{ steps.source.outputs.upstream }}
+      version: ${{ steps.source.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: sphillips-1/HolyArrs
+          ref: codex/holyarrs-auto
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Combine the audiobook fork with the latest stable release
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(gh api repos/HolyArrs/HolyArrs/releases/latest --jq .tag_name)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          fork=$(git rev-parse HEAD)
+          git fetch --no-tags https://github.com/HolyArrs/HolyArrs.git "refs/tags/$version"
+          upstream=$(git rev-parse 'FETCH_HEAD^{commit}')
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            merge --no-commit --no-ff "$upstream"
+          git archive --format=tar.gz --output="$RUNNER_TEMP/holyarrs-source.tar.gz" "$(git write-tree)"
+          printf 'fork=%s\nupstream=%s\nversion=%s\n' "$fork" "$upstream" "$version" >> "$GITHUB_OUTPUT"
+          printf 'HolyArrs %s · fork %s · upstream %s\n' "$version" "$fork" "$upstream" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: holyarrs-source
+          path: ${{ runner.temp }}/holyarrs-source.tar.gz
+
+  deploy:
+    needs: prepare
+    runs-on: [self-hosted, linux, x64, m920]
+    environment: infrastructure
+    concurrency:
+      group: production-deployment
+      cancel-in-progress: false
+    timeout-minutes: 45
+    env:
+      FORK_SHA: ${{ needs.prepare.outputs.fork }}
+      UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: holyarrs-source
+          path: ${{ runner.temp }}/holyarrs-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test, deploy, and verify HolyArrs
+        run: |
+          set -euo pipefail
+          [[ $FORK_SHA =~ ^[0-9a-f]{40}$ && $UPSTREAM_SHA =~ ^[0-9a-f]{40}$ ]]
+          candidate="homelab/holyarrs:$FORK_SHA-$UPSTREAM_SHA"
+          deployed=homelab/holyarrs:deployed
+          container=holyarrs-holyarrs-1
+          compose=(docker compose --env-file /dev/null -f services/holyarrs/compose.yml)
+          if [[ -s /srv/homelab/appdata/holyarrs-tls/https.conf ]]; then
+            compose+=(-f services/holyarrs/compose.sso.yml)
+          fi
+          export VIDEO_LAN_IP
+          VIDEO_LAN_IP=$(sed -n 's/^JELLYFIN_LAN_IP=//p' /opt/homelab/services/jellyfin/.env)
+          source="$RUNNER_TEMP/holyarrs-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'rm -rf -- "$source"' EXIT
+          if candidate_id=$(docker image inspect --format '{{.Id}}' "$candidate" 2>/dev/null) &&
+            [[ $(docker inspect --format '{{.Image}} {{.State.Health.Status}}' "$container" 2>/dev/null) == "$candidate_id healthy" ]] &&
+            [[ $(docker image inspect --format '{{.Id}}' "$deployed" 2>/dev/null) == "$candidate_id" ]]; then
+            echo "HolyArrs $VERSION is already deployed."
+            exit 0
+          fi
+          bash scripts/check-m920-video-storage.sh
+          bash scripts/verify-holyarrs-audiobook-downloader.sh
+          if ! docker image inspect "$candidate" >/dev/null 2>&1; then
+            tar -xzf "$source/holyarrs-source.tar.gz" -C "$source"
+            rm -- "$source/holyarrs-source.tar.gz"
+            docker build --target build --build-arg "VERSION=$VERSION" \
+              --iidfile "$source/build.id" -f "$source/deploy/Dockerfile" "$source"
+            docker run --rm "$(cat "$source/build.id")" go test \
+              ./app/backend/cmd/holyarrs ./app/backend/internal/sources -run Audiobook
+            docker run --rm "$(cat "$source/build.id")" go test -tags structure \
+              ./app/backend/tools/structurecheck -run '^TestRouteTableUnchanged$'
+            rm -- "$source/build.id"
+            docker build --build-arg "VERSION=$VERSION" -f "$source/deploy/Dockerfile" \
+              --label "org.opencontainers.image.revision=$FORK_SHA-$UPSTREAM_SHA" -t "$candidate" "$source"
+          fi
+          previous=$(docker image inspect --format '{{.Id}}' "$deployed" 2>/dev/null ||
+            docker inspect --format '{{.Image}}' "$container")
+          docker tag "$candidate" "$deployed"
+          if ! "${compose[@]}" up -d --no-deps --wait --wait-timeout 120 holyarrs; then
+            docker tag "$previous" "$deployed"
+            exit 1
+          fi
+          "${compose[@]}" ps holyarrs
+          printf 'Deployed HolyArrs %s with audiobook fork %s (upstream %s).\n' "$VERSION" "$FORK_SHA" "$UPSTREAM_SHA" >> "$GITHUB_STEP_SUMMARY"

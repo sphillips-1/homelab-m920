@@ -191,13 +191,17 @@ jobs:
           ref: ca1274876f8954520004e9609cc756db044eedf5
           path: holyarrs-fork
           persist-credentials: false
-      - name: Build the audiobook-enabled HolyArrs image
+      - name: Seed the HolyArrs deployment image on a new host
         run: |
           set -euo pipefail
+          if docker image inspect homelab/holyarrs:deployed >/dev/null 2>&1; then
+            exit 0
+          fi
           if ! docker image inspect homelab/holyarrs:ca12748 >/dev/null 2>&1; then
             docker build --build-arg VERSION=1.3.1 -f holyarrs-fork/deploy/Dockerfile \
               -t homelab/holyarrs:ca12748 holyarrs-fork
           fi
+          docker tag homelab/holyarrs:ca12748 homelab/holyarrs:deployed
       - name: Report canonical checkout status
         run: git -C /opt/homelab status --short
       - name: Deploy exact main commit
