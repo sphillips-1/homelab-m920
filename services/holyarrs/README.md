@@ -1,14 +1,13 @@
 # HolyArrs video stack
 
-The owner-only audiobook catalog loads square cover thumbnails from
-Audiobookshelf through the private audiobook downloader gateway. The HolyArrs
-session authorizes thumbnails, and the gateway keeps the Audiobookshelf
-credential server-side. Titles without artwork use the standard media placeholder.
-
 HolyArrs manages the new movie and TV libraries. Its dedicated video
 qBittorrent instance uses separate configuration and download paths from
 the existing audiobook workflow. Both video services join the external
 `homelab` network and share a single read-write `/data` mount.
+
+GitHub Actions deploys the official HolyArrs image pinned in Compose. When
+replacing a fork container, the deployment archives its configuration under
+`/srv/homelab/backups/holyarrs-fork.*` before reusing the existing `/config`.
 
 ## Rollout review
 
@@ -70,24 +69,3 @@ Upstream references: [HolyArrs installation](https://docs.holyarrs.com/start/ins
 [download clients](https://docs.holyarrs.com/start/connect/),
 [Jellyfin integration](https://docs.holyarrs.com/library/media-servers/),
 and [LinuxServer qBittorrent](https://docs.linuxserver.io/images/docker-qbittorrent/).
-## Audiobook library
-
-The HolyArrs owner can open **Library → Audiobooks** to browse the existing
-Audiobookshelf catalog and open an item in Audiobookshelf for playback. HolyArrs
-reads title, author, and narrator through the private downloader gateway. The
-existing importer holds the Audiobookshelf credential and serves the read-only
-catalog. The book files and listening state stay with Audiobookshelf.
-
-## Automatic releases
-
-The HolyArrs Release workflow checks for new stable upstream releases and
-changes to `sphillips-1/HolyArrs` on `codex/holyarrs-auto` every 30 minutes.
-It combines those sources, builds the merged image, runs the audiobook and
-route contract tests, and checks the audiobook gateway before replacing the
-HolyArrs container. The deployment uses the existing `infrastructure` environment.
-Unchanged healthy builds are skipped. The source archive and both Git revisions
-are recorded in GitHub Actions.
-
-If an upstream merge conflicts, merge that release into `codex/holyarrs-auto`
-and resolve the conflicts there. The next scheduled check picks up the fix.
-You can also run HolyArrs Release manually from GitHub Actions.

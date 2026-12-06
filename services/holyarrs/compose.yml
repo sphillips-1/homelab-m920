@@ -19,19 +19,13 @@ x-video-mounts:
 services:
   holyarrs:
     container_name: holyarrs-holyarrs-1
-    image: homelab/holyarrs:deployed
-    pull_policy: never
+    image: holyarrs/holyarrs:1.3.28@sha256:8f7761cd43a1556efa20173ad5c0641c5a246ab4ac54f8e11c1e1cb7d53464ac
     restart: unless-stopped
-    env_file:
-      - path: ${HOLYARRS_AUDIOBOOK_ENV_FILE:-/srv/homelab/appdata/holyarrs-audiobooks/client.env}
-        required: false
     environment:
       PUID: "1000"
       PGID: "1000"
       UMASK: "027"
       TZ: America/New_York
-      HOLYARRS_AUDIOBOOK_QBIT_URL: http://m920-qbittorrent:8093
-      HOLYARRS_UPDATES: "off"
     ports:
       - "${VIDEO_LAN_IP:-192.168.4.27}:6262:6262"
     volumes:

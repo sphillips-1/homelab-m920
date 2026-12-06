@@ -183,12 +183,24 @@ docker exec -i authentik-worker ak shell \
     < "${REPO_DIR}/scripts/reconcile-readest-sso.py"
 log "Configuring Jellyfin host-specific LAN and GPU values"
 bash "${REPO_DIR}/scripts/configure-jellyfin-host.sh"
-bash "${REPO_DIR}/scripts/setup-holyarrs-audiobooks.sh"
 if bash "${REPO_DIR}/scripts/check-m920-video-storage.sh"; then
     jellyfin_dir="${SERVICES_DIR}/jellyfin"
     holyarrs_compose=(-f "${SERVICES_DIR}/holyarrs/compose.yml")
     if [[ -s /srv/homelab/appdata/holyarrs-tls/https.conf ]]; then
         holyarrs_compose+=(-f "${SERVICES_DIR}/holyarrs/compose.sso.yml")
+    fi
+    # Save a consistent copy before replacing a fork container with the upstream image.
+    if [[ "$(docker inspect --format '{{.Config.Image}}' holyarrs-holyarrs-1 2>/dev/null || true)" == homelab/holyarrs:* ]]; then
+        (
+            umask 077
+            mkdir -p -m 0700 /srv/homelab/backups
+            backup=$(mktemp -d /srv/homelab/backups/holyarrs-fork.XXXXXXXX)
+            docker stop holyarrs-holyarrs-1 >/dev/null
+            trap 'docker start holyarrs-holyarrs-1 >/dev/null' EXIT
+            tar -C /srv/homelab/appdata -czf "${backup}/holyarrs-appdata.tar.gz.partial" holyarrs
+            mv "${backup}/holyarrs-appdata.tar.gz.partial" "${backup}/holyarrs-appdata.tar.gz"
+            log "Saved HolyArrs appdata in ${backup}"
+        )
     fi
     VIDEO_LAN_IP="$(sed -n 's/^JELLYFIN_LAN_IP=//p' "${jellyfin_dir}/.env")" \
         docker compose "${holyarrs_compose[@]}" up -d --wait --wait-timeout 120
@@ -232,7 +244,6 @@ docker exec -i authentik-worker ak shell \
     < "${REPO_DIR}/scripts/verify-qbittorrent-sso.py"
 bash "${REPO_DIR}/scripts/install-torrent-boot-recovery.sh"
 bash "${REPO_DIR}/scripts/recover-torrent-stack.sh"
-bash "${REPO_DIR}/scripts/verify-holyarrs-audiobook-downloader.sh"
 deploy_monitoring
 if [[ -s /srv/homelab/appdata/monitoring/pihole/discord-webhook.url ]]; then
     deploy_service "pihole-monitor"
