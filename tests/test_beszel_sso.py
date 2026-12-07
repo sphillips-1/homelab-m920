@@ -67,6 +67,13 @@ class BeszelSSOTest(unittest.TestCase):
         self.assertEqual(docker.call_args_list[-1].args[3:5], ("superuser", "delete"))
         self.assertNotIn(CREDS["clientSecret"], output)
 
+    def test_generated_password_is_passed_after_cli_option_terminator(self):
+        password = "-" + "a" * 63
+        with patch.object(sso.secrets, "token_urlsafe", return_value=password):
+            docker, _ = self.run_configure()
+        self.assertEqual(docker.call_args_list[0].args[5:8], ("--dir", "/beszel_data", "--"))
+        self.assertEqual(docker.call_args_list[0].args[-1], password)
+
     def test_existing_other_providers_cannot_bypass_authentik(self):
         self.collection["oauth2"]["providers"] = [{"name": "google"}]
         self.run_configure()

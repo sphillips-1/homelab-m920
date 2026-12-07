@@ -122,8 +122,9 @@ def configure(credentials):
     password = secrets.token_urlsafe(48)
     # Delete even if creation partially succeeds or a subsequent API request fails.
     try:
-        docker("exec", "beszel", "/beszel", "superuser", "create", email, password,
-               "--dir", "/beszel_data")
+        # A generated password can start with a hyphen. Keep it out of flag parsing.
+        docker("exec", "beszel", "/beszel", "superuser", "create",
+               "--dir", "/beszel_data", "--", email, password)
         auth = request("POST", "/api/collections/_superusers/auth-with-password",
                        {"identity": email, "password": password})
         token = auth["token"]
