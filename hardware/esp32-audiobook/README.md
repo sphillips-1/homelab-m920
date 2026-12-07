@@ -1,4 +1,8 @@
-# CYD audiobook player
+# CYD audiobook player (retired)
+
+> This project was retired on December 7, 2026. The firmware and instructions
+> below are retained for reference. Existing players can still play audio from
+> microSD. Wi-Fi browsing and downloads depend on the retired M920 helper.
 
 Firmware for the dual-USB **ESP32-2432S028** 2.8-inch touchscreen board from the homelab monitor project. It reads chapter audio from the onboard microSD slot and sends audio to Bluetooth Classic (A2DP) headphones or a Bluetooth speaker.
 
