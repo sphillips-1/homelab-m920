@@ -49,21 +49,16 @@ for container in \
     readest-sso \
     readest-gateway \
     jellyfin \
-    bambustudio \
     beszel \
     top-users \
     status-gateway \
     m920-qbittorrent \
-    qbittorrent-gateway \
-    audiobook-importer; do
+    qbittorrent-gateway; do
     wait_for_container "${container}"
 done
 
 docker exec -i authentik-worker ak shell \
     < /opt/homelab/scripts/verify-readest-sso.py
-
-docker exec -i authentik-worker ak shell \
-    < /opt/homelab/scripts/verify-bambustudio-sso.py
 
 if [[ -f /opt/homelab/services/monitoring/.env ]]; then
     wait_for_container beszel-agent
@@ -113,14 +108,7 @@ spec.loader.exec_module(module)
 module.verify_auth_methods()
 PY
 
-wait_for_container local-ai-ollama
-wait_for_container local-ai-webui
-docker exec -i authentik-worker ak shell < /opt/homelab/scripts/verify-local-ai-sso.py
-curl --fail --silent --show-error --output /dev/null http://127.0.0.1:11434/api/tags
-curl --fail --silent --show-error --output /dev/null http://127.0.0.1:3000/health
-for model in qwen2.5-coder:3b deepseek-coder:1.3b shelfgoblin-coder:3b qwen3:1.7b; do
-    docker exec local-ai-ollama ollama show "${model}" >/dev/null
-done
+bash /opt/homelab/scripts/retire-services.sh --verify
 
 echo "Service verification passed."
 bash /opt/homelab/scripts/verify-torrent-connectivity.sh

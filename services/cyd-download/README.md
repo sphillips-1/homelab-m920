@@ -1,4 +1,8 @@
-# Download Audiobookshelf books to the CYD
+# CYD audiobook download helper (retired)
+
+> The CYD audiobook player project is retired. The M920 Deploy workflow stops
+> this helper and disables its automatic restart. The instructions below record
+> the former setup.
 
 The CYD browses the M920 download helper over 2.4 GHz Wi-Fi. The helper reads
 the Audiobookshelf catalog and converts AAC, MP3 and other supported audio on

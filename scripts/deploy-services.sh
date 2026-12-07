@@ -221,9 +221,6 @@ else
 fi
 deploy_service "homepage"
 
-log "Deploying Bambu Studio browser trial and restricted SSO"
-bash "${REPO_DIR}/scripts/deploy-bambustudio.sh"
-
 # Initial offline-content provisioning is explicit; do not download on every release.
 if [[ -f "${SERVICES_DIR}/kids/.env" ]]; then
     deploy_service "kids"
@@ -236,7 +233,6 @@ fi
 log "Configuring M920 qBittorrent and SSO"
 docker compose -f "${SERVICES_DIR}/qbittorrent-m920/compose.yml" stop
 bash "${REPO_DIR}/scripts/setup-m920-torrent-storage.sh"
-bash "${REPO_DIR}/scripts/setup-audiobook-importer.sh"
 python3 "${REPO_DIR}/scripts/configure-m920-qbittorrent.py"
 docker exec -i authentik-worker ak shell \
     < "${REPO_DIR}/scripts/reconcile-qbittorrent-sso.py"
@@ -251,8 +247,6 @@ if [[ -s /srv/homelab/appdata/monitoring/pihole/discord-webhook.url ]]; then
 fi
 log "Reconciling Beszel native Authentik SSO"
 python3 "${REPO_DIR}/scripts/configure-beszel-sso.py"
-log "Initializing local coding AI"
-bash "${REPO_DIR}/scripts/init-local-ai.sh"
 
 log "Reconciling and checking HolyArrs public SSO"
 docker exec -i authentik-worker ak shell \
@@ -264,8 +258,8 @@ docker exec -i authentik-worker ak shell \
 
 deploy_cloudflared
 
-log "Consolidating audiobook storage"
-bash "${REPO_DIR}/scripts/cutover-m920-audiobooks.sh"
+log "Stopping retired services"
+bash "${REPO_DIR}/scripts/retire-services.sh"
 
 log "Service deployment complete"
 
