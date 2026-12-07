@@ -89,3 +89,7 @@ dialog::backdrop { background: #000a; }
   font-weight: 650;
   text-decoration: none;
 }
+#storage-form { display: grid; gap: 16px; max-width: 650px; }
+#storage-form label { display: flex; align-items: baseline; gap: 8px; }
+#storage-form .storage-path { display: grid; }
+#storage-form p { margin: -6px 0 0; }

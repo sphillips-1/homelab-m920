@@ -14,6 +14,7 @@
       <a href="#discover">Discover</a>
       <a href="#library">Library</a>
       <a href="#requests">Requests <span id="count"></span></a>
+      <a id="admin-link" href="#admin" hidden>Admin</a>
     </nav>
     <button id="manual" class="outline" type="button" hidden>＋ Add title</button>
     <button id="logout" class="outline" type="button" hidden>Sign out</button>
@@ -40,7 +41,25 @@
         </form>
       </div>
     </section>
-    <section class="collection" aria-labelledby="heading">
+    <section class="collection" id="admin" aria-labelledby="admin-heading" hidden>
+      <h2 id="admin-heading">Admin</h2>
+      <p>Save storage settings, then run <a href="https://github.com/sphillips-1/homelab-m920/actions" target="_blank" rel="noopener">Deploy in GitHub Actions</a> to apply them.</p>
+      <p id="admin-running"></p>
+      <form id="storage-form" hidden>
+        <label><input type="checkbox" name="enabled"> Mount HolyArrs media read-only</label>
+        <label class="storage-path">HolyArrs media directory
+          <input name="source" maxlength="1024" required>
+        </label>
+        <p>Changing the directory may make previously linked files unavailable.</p>
+        <label><input type="checkbox" name="reimport"> Rerun audiobook import on deployment</label>
+        <div class="actions">
+          <button>Save settings</button>
+          <button type="button" id="storage-reset" class="outline">Use GitHub defaults</button>
+        </div>
+      </form>
+      <p id="admin-status" role="status"></p>
+    </section>
+    <section class="collection" id="catalog" aria-labelledby="heading">
       <div class="section-head">
         <h2 id="heading"></h2>
         <div id="filters" aria-label="Filter by format"></div>

@@ -16,11 +16,14 @@ export function auth(db, readBody, json, error) {
       token TEXT PRIMARY KEY, expires INTEGER NOT NULL
     );
   `);
+  if (!db.prepare("PRAGMA table_info(sessions)").all().some(column => column.name === 'admin')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
+  }
   const sso = authentik(db, error);
   const sessionKey = value => digest(sso ? sso.scope + ':' + value : value);
   const deleteSession = db.prepare('DELETE FROM sessions WHERE token = ?');
   const owner = db.prepare('SELECT * FROM owner WHERE id = 1');
-  const validSession = db.prepare('SELECT 1 FROM sessions WHERE token = ? AND expires > ?');
+  const validSession = db.prepare('SELECT admin FROM sessions WHERE token = ? AND expires > ?');
   let attempts = 0;
   let resetAt = 0;
 
@@ -28,9 +31,17 @@ export function auth(db, readBody, json, error) {
     return /(?:^|;\s*)folio_session=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
   }
 
-  function signedIn(req) {
+  function session(req) {
     const value = token(req);
-    return Boolean(value && validSession.get(sessionKey(value), Date.now()));
+    return value ? validSession.get(sessionKey(value), Date.now()) : undefined;
+  }
+
+  function signedIn(req) {
+    return Boolean(session(req));
+  }
+
+  function isAdmin(req) {
+    return session(req)?.admin === 1;
   }
 
   function sessionCookie(value, age) {
@@ -38,19 +49,20 @@ export function auth(db, readBody, json, error) {
     return `folio_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}`;
   }
 
-  function startSession(req) {
+  function startSession(req, admin = false) {
     const previous = token(req);
     if (previous) deleteSession.run(sessionKey(previous));
     const now = Date.now();
     const value = randomBytes(32).toString('hex');
     db.prepare('DELETE FROM sessions WHERE expires <= ?').run(now);
-    db.prepare('INSERT INTO sessions VALUES (?, ?)').run(sessionKey(value), now + sessionAge * 1000);
+    db.prepare('INSERT INTO sessions (token, expires, admin) VALUES (?, ?, ?)')
+      .run(sessionKey(value), now + sessionAge * 1000, admin ? 1 : 0);
     return sessionCookie(value, sessionAge);
   }
 
   async function handle(req, res, pathname) {
     if (req.method === 'GET' && pathname === '/api/auth') {
-      return json(res, { setup: !sso && !owner.get(), authenticated: signedIn(req), authentik: Boolean(sso) });
+      return json(res, { setup: !sso && !owner.get(), authenticated: signedIn(req), authentik: Boolean(sso), storageAdmin: process.env.FOLIO_ADMIN_STORAGE === '1' && isAdmin(req) });
     }
     if (sso && (pathname === '/api/auth/authentik' || pathname === '/api/auth/authentik/callback')) {
       return await sso.handle(req, res, pathname, startSession);
@@ -91,9 +103,9 @@ export function auth(db, readBody, json, error) {
       throw error(401, 'Username or password is incorrect.');
     }
     attempts = 0;
-    res.setHeader('Set-Cookie', startSession(req));
+    res.setHeader('Set-Cookie', startSession(req, true));
     return json(res, {});
   }
 
-  return { signedIn, handle, origin: sso?.origin, hostname: sso?.hostname };
+  return { signedIn, isAdmin, handle, origin: sso?.origin, hostname: sso?.hostname };
 }

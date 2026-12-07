@@ -44,7 +44,16 @@ with transaction.atomic():
         )
     ]
     provider.save()
+    admin_scope, _ = ScopeMapping.objects.update_or_create(
+        name="Folio administrator",
+        defaults={
+            "scope_name": "folio_admin",
+            "description": "Access to Folio storage administration",
+            "expression": 'return {"folio_admin": request.user.is_superuser}',
+        },
+    )
     provider.property_mappings.set([
+        admin_scope,
         ScopeMapping.objects.get(managed="goauthentik.io/providers/oauth2/scope-openid")
     ])
     app, _ = Application.objects.update_or_create(
