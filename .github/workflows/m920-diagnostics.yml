@@ -102,7 +102,7 @@ jobs:
                    'authentik-invitation-provisioner', 'audiobookshelf', 'audiobookshelf-gateway',
                    'calibre-web', 'jellyfin', 'beszel', 'beszel-agent', 'top-users',
                    'status-gateway', 'm920-qbittorrent', 'qbittorrent-gateway',
-                   'audiobook-importer', 'cloudflared')
+                   'cloudflared')
           if docker:
               for name in names:
                   def container(raw):

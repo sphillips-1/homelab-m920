@@ -65,7 +65,8 @@ class CloudflareTest(unittest.TestCase):
                     "jellyfin.example.invalid/": "http_status:404",
                     "unknown.example.invalid/": "http_status:404",
                     "readest.example.invalid/": "http://authentik-server:9000" if mode == "sso" else "http_status:404",
-                    "bambu.example.invalid/": "http://authentik-server:9000" if mode == "sso" else "http_status:404",
+                    "bambu.example.invalid/": "http_status:410" if mode == "sso" else "http_status:404",
+                    "ai.example.invalid/": "http_status:410" if mode == "sso" else "http_status:404",
                     "torrents.example.invalid/": "http://m920-qbittorrent:8091" if mode == "sso" else "http_status:404",
                     "books.example.invalid/": "http_status:404" if mode == "safe" else
                         "http://authentik-server:9000" if mode == "sso" else "http://calibre-web:8083",

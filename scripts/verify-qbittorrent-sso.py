@@ -31,10 +31,6 @@ def portal_contains(user, search, slug='qbittorrent'):
 for user in group.users.filter(is_active=True):
     assert portal_contains(user, 'qBittorrent'), 'Uncached portal omitted tile'
     assert portal_contains(user, ''), 'Cached portal omitted tile'
-    assert portal_contains(user, 'Import media', 'audiobook-imports'), 'Import tile missing'
-    assert portal_contains(user, '', 'audiobook-imports'), 'Cached import tile missing'
-    assert portal_contains(user, 'Metadata review', 'audiobook-metadata-review'), 'Review tile missing'
-    assert portal_contains(user, '', 'audiobook-metadata-review'), 'Cached review tile missing'
 # Ordinary approved library users still have no torrent access.
 denied = User.objects.filter(is_active=True, groups__name='books-users').exclude(
     groups=group).first()

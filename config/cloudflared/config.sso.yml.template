@@ -7,9 +7,9 @@ credentials-file: __CREDENTIALS_FILE__
 
 ingress:
   - hostname: ai.__DOMAIN__
-    service: http://authentik-server:9000
+    service: http_status:410
   - hostname: bambu.__DOMAIN__
-    service: http://authentik-server:9000
+    service: http_status:410
   - hostname: auth.__DOMAIN__
     path: ^/invite/.*$
     service: http://invitation-provisioner:8080
