@@ -54,7 +54,7 @@ The Compose ports are bound to the Docker host's loopback address. On a remote h
 | `FOLIO_AUTHENTIK_CLIENT_SECRET` | The provider's client secret |
 | `FOLIO_AUTHENTIK_OWNER_SUBJECT` | Optional exact OIDC subject for a single authorized account |
 
-Open your Folio HTTPS URL and choose **Sign in with authentik**. When configured, authentik is the sole sign-in method. Existing local credentials become available again if you remove the authentik settings. **Sign out** ends the Folio session. Your authentik session continues to apply to other applications.
+Open your Folio HTTPS URL to go directly to authentik. An active authentik session can carry you through sign-in. If sign-in fails or you sign out of Folio, choose **Sign in with authentik** to start again. Your authentik session continues to apply to other applications. Existing local credentials become available again if you remove the authentik settings.
 
 ## Download and add a title
 

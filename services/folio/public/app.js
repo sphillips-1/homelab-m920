@@ -116,6 +116,7 @@ select('#account-form').addEventListener('submit', async event => {
 select('#logout').addEventListener('click', async () => {
   try {
     await api('auth/logout', 'POST', {});
+    if (authentikEnabled) history.replaceState({ folioSignedOut: true }, '');
     showAccount(false);
     select('#account-status').textContent = '';
   } catch (problem) { report(problem); }
@@ -654,13 +655,17 @@ try {
   const state = await api('auth');
   authentikEnabled = state.authentik;
   const url = new URL(location.href);
-  const ssoResult = url.searchParams.get('sso');
-  if (ssoResult) {
+  const ssoResult = url.searchParams.get('sso') || history.state?.folioSsoResult;
+  if (url.searchParams.has('sso')) {
     url.searchParams.delete('sso');
-    history.replaceState(null, '', url);
+    history.replaceState({ ...history.state, folioSsoResult: ssoResult }, '', url);
   }
   if (state.authenticated) await enterWorkspace(state);
-  else {
+  else if (authentikEnabled && state.authentikOrigin === location.origin &&
+           !ssoResult && !history.state?.folioSignedOut) {
+    select('#account-status').textContent = 'Connecting to authentik…';
+    location.replace(select('#authentik-link').href);
+  } else {
     showAccount(state.setup);
     if (authentikEnabled && ssoResult) {
       const messages = {
