@@ -1,4 +1,5 @@
 import { storageAdmin } from './storage-settings.mjs';
+import { audiobookChapters } from './audiobook.mjs';
 import { hardcoverCatalog } from './hardcover.mjs';
 import { mediaTypes as types } from './media-types.mjs';
 import { auth } from './auth.mjs';
@@ -37,6 +38,7 @@ db.exec(`
 const assets = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
+  '/player.js': ['player.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css']
 };
 const formatOf = name => types[extname(name).toLowerCase()]?.split('/')[0] === 'audio'
@@ -288,11 +290,14 @@ const server = createServer(async (req, res) => {
         .run(key, title.trim(), author.trim(), cover, format);
       return json(res, unpack(db.prepare('SELECT * FROM titles WHERE work = ? AND format = ?').get(key, format)));
     }
-    const match = /^\/api\/titles\/(\d+)(?:\/files(?:\/(\d+))?|\/download|\/releases)?$/.exec(pathname);
+    const match = /^\/api\/titles\/(\d+)(?:\/files(?:\/(\d+))?|\/download|\/releases|\/chapters)?$/.exec(pathname);
     if (!match) throw error(404, 'Page unavailable.');
     const row = titleById.get(Number(match[1]));
     if (!row) throw error(404, 'Title unavailable.');
     const title = unpack(row);
+    if (method === 'GET' && pathname.endsWith('/chapters') && title.format === 'audio') {
+      return json(res, await audiobookChapters(title.files, mediaPath));
+    }
     if (pathname.endsWith('/releases')) {
       if (method !== 'POST') throw error(405, 'Method unavailable.');
       await body(req);

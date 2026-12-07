@@ -1,3 +1,5 @@
+import { listeningProgress, mountPlayer } from './player.js';
+
 const select = selector => document.querySelector(selector);
 const make = (tag, value, className) => {
   const element = document.createElement(tag);
@@ -32,6 +34,7 @@ let setup = false;
 let authentikEnabled = false;
 let storageAdmin = false;
 let sourcesAdmin = false;
+let playerView;
 
 async function api(path, method = 'GET', data) {
   const response = await fetch('/api/' + path, {
@@ -50,6 +53,7 @@ async function api(path, method = 'GET', data) {
 }
 
 function showAccount(needsSetup) {
+  closePlayer();
   setup = needsSetup;
   authenticated = false;
   storageAdmin = false;
@@ -343,9 +347,16 @@ function rowFor(item) {
   const row = make('article', null, 'row');
   const info = make('div');
   info.append(make('h3', item.title), make('p', [item.author, formats[item.format]].filter(Boolean).join(' · ')));
-  if (item.files.length) {
+  if (item.files.length && item.format === 'audio') {
+    const progress = listeningProgress(item);
+    const label = progress.finished ? 'Listen again' : progress.position || progress.completed.length ? 'Resume' : 'Listen';
+    const listen = make('a', label, 'listen-link');
+    listen.href = '#listen/' + item.id;
+    info.prepend(coverFor(item));
+    info.append(listen);
+    info.className = 'book-summary';
+  } else if (item.files.length) {
     const tracks = make('ol');
-    let previous;
     item.files.forEach((file, index) => {
       const entry = make('li');
       const url = '/api/titles/' + item.id + '/files/' + index;
@@ -354,18 +365,6 @@ function rowFor(item) {
       link.target = '_blank';
       link.rel = 'noopener';
       entry.append(link);
-      if (item.format === 'audio') {
-        const audio = make('audio');
-        audio.controls = true;
-        audio.preload = 'none';
-        audio.src = url;
-        if (previous) previous.addEventListener('ended', () => audio.play().catch(() => {}));
-        previous = audio;
-        audio.addEventListener('play', () => {
-          document.querySelectorAll('audio').forEach(player => { if (player !== audio) player.pause(); });
-        });
-        entry.append(audio);
-      }
       tracks.append(entry);
     });
     info.append(tracks);
@@ -394,6 +393,44 @@ function rowFor(item) {
   }
   row.append(info, actions);
   return row;
+}
+
+function closePlayer() {
+  playerView?.dispose?.();
+  playerView = null;
+}
+
+function renderAudiobook(item) {
+  if (playerView?.item === item) return;
+  closePlayer();
+  const back = make('a', '‹ Back to library', 'player-back');
+  back.href = '#library';
+  const detail = make('article', null, 'audiobook');
+  const header = make('header', null, 'audiobook-header');
+  const info = make('div');
+  const heading = make('h2', item.title);
+  heading.id = 'audiobook-heading';
+  info.append(heading, make('p', item.author), make('span', 'Audiobook', 'format-label'));
+  header.append(coverFor(item), info);
+  const content = make('div');
+  detail.append(back, header, content);
+  select('#items').replaceChildren(detail);
+  const view = { item };
+  playerView = view;
+  async function load() {
+    const loading = make('p', 'Loading chapters…');
+    loading.setAttribute('role', 'status');
+    content.replaceChildren(loading);
+    try {
+      const chapters = await api('titles/' + item.id + '/chapters');
+      if (playerView !== view) return;
+      content.replaceChildren();
+      view.dispose = mountPlayer(content, item, chapters, { make, button });
+    } catch (problem) {
+      if (playerView === view) content.replaceChildren(make('p', problem.message), button('Retry', load, 'outline'));
+    }
+  }
+  load();
 }
 
 function seriesCard(series) {
@@ -439,7 +476,9 @@ function render() {
   const pages = ['library', 'requests'];
   if (storageAdmin || sourcesAdmin) pages.push('admin');
   const destination = location.hash === '#sources' ? 'admin' : location.hash.slice(1);
-  const page = pages.includes(destination) ? destination : 'discover';
+  const listenId = /^listen\/(\d+)$/.exec(destination)?.[1];
+  const audiobook = listenId && titles.find(item => String(item.id) === listenId && item.format === 'audio' && item.files.length);
+  const page = listenId ? 'library' : pages.includes(destination) ? destination : 'discover';
   const discover = page === 'discover';
   const hasQuery = discover && Boolean(query);
   const searching = hasQuery && externalSearch;
@@ -451,11 +490,19 @@ function render() {
   select('#hero').hidden = !discover;
   select('#admin').hidden = !adminPage;
   select('#catalog').hidden = adminPage;
+  select('#catalog').setAttribute('aria-labelledby', audiobook ? 'audiobook-heading' : 'heading');
   document.querySelectorAll('nav a').forEach(link => {
     if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   select('#count').textContent = titles.filter(title => !title.files.length).length || '';
+  select('#heading').parentElement.hidden = Boolean(audiobook);
+  if (audiobook) {
+    select('#items').className = '';
+    renderAudiobook(audiobook);
+    return;
+  }
+  closePlayer();
   if (adminPage) {
     if (showAdmin && sourcesAdmin) loadSources();
     if (showAdmin && storageAdmin) loadStorage();

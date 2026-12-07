@@ -78,3 +78,7 @@ In **Requests**, choose **Search sources** on a title and select a release. With
 ## Run Folio directly
 
 Use Node.js 24 or newer and run `npm ci` followed by `npm start`, then visit [Folio](http://127.0.0.1:6270). Folio creates `data/folio.sqlite` and `data/media`. Set `FOLIO_DATA` to change the data directory or `PORT` to change the port. The documented dedicated downloader setup uses Docker Compose.
+
+### Audiobook chapters
+
+Folio uses FFmpeg's `ffprobe` to display embedded audiobook chapters and durations. The Docker image includes it. When metadata is unavailable, Folio uses one numbered chapter per linked file.
