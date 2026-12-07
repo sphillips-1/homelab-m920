@@ -21,6 +21,7 @@ const formats = { ebook: 'Ebook', audio: 'Audiobook' };
 let titles = [];
 let results = [];
 let query = '';
+let externalSearch = false;
 let filter = 'all';
 let searchVersion = 0;
 let submitEditor;
@@ -56,6 +57,7 @@ function showAccount(needsSetup) {
   titles = [];
   results = [];
   query = '';
+  externalSearch = false;
   if (dialog.open) dialog.close();
   for (const id of ['workspace', 'navigation', 'manual', 'logout']) select('#' + id).hidden = true;
   select('#items').replaceChildren();
@@ -345,7 +347,7 @@ function render() {
   const pages = storageAdmin ? ['library', 'requests', 'admin'] : ['library', 'requests'];
   const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
   const discover = page === 'discover';
-  const searching = discover && Boolean(query);
+  const searching = discover && externalSearch && Boolean(query);
   const adminPage = page === 'admin';
   const showAdmin = adminPage && select('#admin').hidden;
   select('#hero').hidden = !discover;
@@ -370,11 +372,14 @@ function render() {
       filters.append(chip);
     }
   }
+  const searchTerms = discover && query ? query.toLowerCase().split(/\s+/) : [];
   const items = searching ? results : titles.filter(title =>
-    Boolean(title.files.length) === (page !== 'requests') && (discover || filter === 'all' || title.format === filter));
+    Boolean(title.files.length) === (page !== 'requests') &&
+    (discover || filter === 'all' || title.format === filter) &&
+    searchTerms.every(term => (title.title + ' ' + title.author).toLowerCase().includes(term)));
   const view = select('#items');
   view.className = searching && items.length ? 'grid' : '';
-  const empty = searching ? 'No matching titles.' : page === 'requests'
+  const empty = discover && query ? 'No matching titles.' : page === 'requests'
     ? 'Request an ebook or audiobook from Discover, or add a title manually.'
     : 'Link media files to a request to add it to your library.';
   view.replaceChildren(...(items.length ? items.map(searching ? cardFor : rowFor) : [make('p', empty, 'empty')]));
@@ -436,6 +441,7 @@ select('#search [name=q]').addEventListener('input', event => {
   if (event.target.value.trim()) return;
   searchVersion++;
   query = '';
+  externalSearch = false;
   results = [];
   status.textContent = '';
   render();
@@ -446,11 +452,19 @@ select('#search').addEventListener('submit', async event => {
   const entered = new FormData(event.currentTarget).get('q').trim();
   const version = ++searchVersion;
   if (!entered) return;
+  query = entered;
+  externalSearch = event.submitter?.value === 'open-library';
+  status.textContent = '';
+  if (!externalSearch) {
+    render();
+    return;
+  }
+  results = [];
+  render();
   status.textContent = 'Searching Open Library…';
   try {
     const found = await api('search?q=' + encodeURIComponent(entered));
     if (version !== searchVersion) return;
-    query = entered;
     results = found;
     render();
     status.textContent = found.length ? 'Matches for “' + query + '”' : '';
