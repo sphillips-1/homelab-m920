@@ -223,6 +223,7 @@ const server = createServer(async (req, res) => {
     const reading = method === 'GET' || method === 'HEAD';
     if (reading && Object.hasOwn(assets, pathname)) {
       const [file, type] = assets[pathname];
+      res.setHeader('Cache-Control', 'no-cache');
       return await stream(req, res, join(root, 'public', file), type + '; charset=utf-8');
     }
     res.setHeader('Cache-Control', 'no-store');
