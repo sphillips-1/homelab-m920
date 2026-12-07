@@ -62,11 +62,12 @@ export function hardcoverCatalog(token, fetchRequest = fetch) {
             order_by: {position: asc_nulls_last}
           ) {
             position
-            book { title }
+            book { id title }
           }
         }`, { id });
       return volumes.filter(item => item.book?.title).map(item => ({
         position: item.position,
+        work: 'hardcover:' + item.book.id,
         title: item.book.title
       }));
     }

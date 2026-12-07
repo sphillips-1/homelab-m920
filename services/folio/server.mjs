@@ -282,7 +282,7 @@ const server = createServer(async (req, res) => {
           typeof author !== 'string' || author.length > 400 ||
           typeof cover !== 'string' || !/^(?:id:\d+|isbn:\d{10,13})?$/.test(cover) ||
           !['ebook', 'audio'].includes(format) ||
-          (work !== undefined && (typeof work !== 'string' || !/^OL\d+W$/.test(work)))) {
+          (work !== undefined && (typeof work !== 'string' || !/^(?:OL\d+W|hardcover:[1-9]\d{0,9})$/.test(work)))) {
         throw error(400, 'Enter a valid title and format.');
       }
       const key = work ?? 'manual:' + JSON.stringify([title.trim().toLowerCase(), author.trim().toLowerCase()]);

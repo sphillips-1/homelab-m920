@@ -319,11 +319,15 @@ function coverFor(item) {
   return cover;
 }
 
+function workKey(item) {
+  return item.work ?? 'manual:' + JSON.stringify([item.title.trim().toLowerCase(), item.author.trim().toLowerCase()]);
+}
+
 function cardFor(item) {
   const card = make('article', null, 'card');
   const actions = make('div', null, 'actions');
   card.append(coverFor(item), make('h3', item.title), make('p', item.author), actions);
-  const key = item.work ?? 'manual:' + JSON.stringify([item.title.toLowerCase(), item.author.toLowerCase()]);
+  const key = workKey(item);
   for (const [format, label] of Object.entries(formats)) {
     const existing = titles.find(title => title.work === key && title.format === format);
     const request = button(existing ? (existing.files.length ? label + ' available' : label + ' requested') : '+ ' + label, async () => {
@@ -433,6 +437,45 @@ function renderAudiobook(item) {
   load();
 }
 
+function openVolume(book, series) {
+  const { title, work, position } = book;
+  const author = series.author ?? '';
+  const key = workKey({ title, author, work });
+  const format = make('select');
+  const existingFormats = [];
+  for (const [value, label] of Object.entries(formats)) {
+    const existing = titles.find(item => item.work === key && item.format === value);
+    if (existing) {
+      existingFormats.push(label + (existing.files.length ? ' available' : ' requested'));
+    } else {
+      format.add(new Option(label, value));
+    }
+  }
+  const label = make('label', 'Format', 'stack');
+  label.append(format);
+  const content = [make('p', [author, series.name, position == null ? '' : 'Book ' + position].filter(Boolean).join(' · '))];
+  if (existingFormats.length) content.push(make('p', existingFormats.join(' · ')));
+  if (format.options.length) content.push(label);
+  showEditor(title, content, 'Request title', format.options.length
+    ? async () => {
+      await api('titles', 'POST', { title, author, work, format: format.value });
+      status.textContent = title + ' added to Requests.';
+    }
+    : null);
+}
+
+function volumeButton(book, series, showPosition = true) {
+  const label = showPosition && book.position != null ? book.position + ' · ' + book.title : book.title;
+  return button(label, () => openVolume(book, series), 'series-volume');
+}
+
+const wanderingInn = { name: 'The Wandering Inn', author: 'pirateaba' };
+seriesResult.querySelectorAll('li').forEach((entry, index) => {
+  const title = entry.textContent;
+  entry.replaceChildren(volumeButton({ title: title.replace(/ \(upcoming\)$/, ''), position: index + 1 }, wanderingInn, false));
+  if (title.endsWith(' (upcoming)')) entry.append(' (upcoming)');
+});
+
 function seriesCard(series) {
   const details = make('details', null, 'series-result');
   const info = make('p', [series.author, 'Hardcover series order'].filter(Boolean).join(' · '));
@@ -457,8 +500,10 @@ function seriesCard(series) {
     try {
       const books = await api('series/' + series.id);
       const list = make('ul', null, 'series-volumes');
-      for (const { position, title } of books) {
-        list.append(make('li', position == null ? title : position + ' · ' + title));
+      for (const book of books) {
+        const entry = make('li');
+        entry.append(volumeButton(book, series));
+        list.append(entry);
       }
       volumes.replaceChildren(books.length ? list : make('p', 'No volumes are listed for this series.'));
       loaded = true;

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Folio · Books and audiobooks</title>
-  <link rel="stylesheet" href="/style.css?v=audiobook-player">
-  <script type="module" src="/app.js?v=audiobook-player"></script>
+  <link rel="stylesheet" href="/style.css?v=series-volume-selection">
+  <script type="module" src="/app.js?v=series-volume-selection"></script>
 </head>
 <body>
   <header class="shell top">
@@ -110,7 +110,7 @@
       <div id="items"></div>
     </section>
   </main>
-  <dialog id="dialog">
+  <dialog id="dialog" aria-labelledby="dialog-title">
     <form id="editor">
       <div class="section-head">
         <h2 id="dialog-title"></h2>

@@ -45,6 +45,7 @@ input:not([type=checkbox]), select { min-width: 0; width: 100%; padding: 10px 12
 .series-result summary { cursor: pointer; font-weight: 600; }
 .series-result li { margin-block: 6px; }
 .series-volumes { list-style: none; padding-left: 0; }
+.series-volume { padding: 0; background: transparent; color: var(--accent); font-weight: inherit; text-align: left; text-decoration: underline; text-underline-offset: .18em; }
 .section-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
 #filters, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #filters button { font-size: .85rem; }
