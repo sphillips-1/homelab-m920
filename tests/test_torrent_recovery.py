@@ -52,5 +52,33 @@ fi
                 self.assertEqual(len(events), count)
 
 
+    def test_connectivity_checks_only_active_torrent_endpoints(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            events = root / 'events'
+            docker = root / 'docker'
+            docker.write_text("""#!/bin/bash
+echo "$*" >> "$EVENTS"
+case "$*" in
+    *8092*) exit 7 ;;
+    *8091*) printf 302 ;;
+esac
+""")
+            docker.chmod(0o755)
+            result = subprocess.run(
+                ['bash', str(ROOT / 'scripts/verify-torrent-connectivity.sh')],
+                capture_output=True,
+                env=dict(os.environ, PATH=str(root) + ':' + os.environ['PATH'],
+                         EVENTS=str(events)),
+                timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            calls = events.read_text().splitlines()
+            self.assertEqual(len(calls), 4)
+            for call, expected in zip(calls, ('getent hosts', 'https://www.debian.org/',
+                                              ':8080/api/v2/app/version', ':8091/')):
+                self.assertIn(expected, call)
+
+
 if __name__ == '__main__':
     unittest.main()
