@@ -1,4 +1,5 @@
 import { storageAdmin } from './storage-settings.mjs';
+import { hardcoverCatalog } from './hardcover.mjs';
 import { mediaTypes as types } from './media-types.mjs';
 import { auth } from './auth.mjs';
 import { downloader, magnetHash } from './downloader.mjs';
@@ -119,6 +120,7 @@ async function stream(req, res, path, type, attachment) {
 }
 
 const searchCache = new Map();
+const hardcover = hardcoverCatalog(process.env.FOLIO_HARDCOVER_TOKEN);
 async function search(query) {
   if (!query || query.length > 150) throw error(400, 'Enter a title or author up to 150 characters.');
   const cached = searchCache.get(query);
@@ -235,6 +237,26 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'GET' && pathname === '/api/files') return json(res, await scan());
     if (method === 'GET' && pathname === '/api/search') return json(res, await search(searchParams.get('q')?.trim()));
+    if (method === 'GET' && pathname === '/api/series') {
+      const query = searchParams.get('q')?.trim();
+      if (!query || query.length > 150) throw error(400, 'Enter a series name up to 150 characters.');
+      if (!hardcover.enabled || query.length < 2) return json(res, []);
+      try {
+        return json(res, await hardcover.search(query));
+      } catch {
+        throw error(502, 'Hardcover series search is unavailable. Try again.');
+      }
+    }
+    const seriesId = /^\/api\/series\/([1-9]\d{0,9})$/.exec(pathname);
+    if (method === 'GET' && seriesId) {
+      const id = Number(seriesId[1]);
+      if (!hardcover.enabled || id > 2147483647) throw error(404, 'Series is unavailable.');
+      try {
+        return json(res, await hardcover.volumes(id));
+      } catch {
+        throw error(502, 'Hardcover volumes are unavailable. Close and reopen the series to retry.');
+      }
+    }
     if (method === 'POST' && pathname === '/api/titles') {
       const { work, title, author = '', cover = '', format } = await body(req);
       if (typeof title !== 'string' || !title.trim() || title.length > 400 ||
@@ -293,3 +315,9 @@ const server = createServer(async (req, res) => {
 const host = process.env.FOLIO_HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 6270);
 server.listen(port, host, () => console.log(`Folio is listening on http://${host}:${server.address().port}`));
+
+
+
+
+
+

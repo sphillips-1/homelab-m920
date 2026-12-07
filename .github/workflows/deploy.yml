@@ -246,6 +246,7 @@ jobs:
       - name: Deploy Folio with authentik on m920
         working-directory: /opt/homelab/services/folio
         env:
+          FOLIO_HARDCOVER_TOKEN: ${{ secrets.FOLIO_HARDCOVER_TOKEN }}
           FOLIO_HOLYARRS_MEDIA: ${{ vars.FOLIO_HOLYARRS_MEDIA || 'true' }}
           FOLIO_HOLYARRS_MEDIA_PATH: ${{ vars.FOLIO_HOLYARRS_MEDIA_PATH }}
           FOLIO_REIMPORT_AUDIOBOOKS: ${{ vars.FOLIO_REIMPORT_AUDIOBOOKS || 'false' }}

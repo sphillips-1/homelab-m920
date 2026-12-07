@@ -17,6 +17,8 @@ const editor = select('#editor');
 const dialogStatus = select('#dialog-status');
 const save = select('#save');
 const status = select('#status');
+const seriesResult = select('#series-result');
+const seriesResults = select('#series-results');
 const formats = { ebook: 'Ebook', audio: 'Audiobook' };
 let titles = [];
 let results = [];
@@ -61,6 +63,7 @@ function showAccount(needsSetup) {
   if (dialog.open) dialog.close();
   for (const id of ['workspace', 'navigation', 'manual', 'logout']) select('#' + id).hidden = true;
   select('#items').replaceChildren();
+  seriesResults.replaceChildren();
   select('#account').hidden = false;
   select('#account-form').hidden = authentikEnabled;
   select('#authentik-link').hidden = !authentikEnabled;
@@ -342,12 +345,53 @@ function rowFor(item) {
   return row;
 }
 
+function seriesCard(series) {
+  const details = make('details', null, 'series-result');
+  const info = make('p', [series.author, 'Hardcover series order'].filter(Boolean).join(' · '));
+  const volumes = make('div');
+  const message = make('p');
+  message.setAttribute('role', 'status');
+  volumes.append(message);
+  details.append(make('summary', 'Series · ' + series.name), info, volumes);
+  if (series.slug) {
+    const link = make('a', 'View on Hardcover');
+    link.href = 'https://hardcover.app/series/' + encodeURIComponent(series.slug);
+    const source = make('p');
+    source.append(link);
+    details.append(source);
+  }
+  let loading = false;
+  let loaded = false;
+  details.addEventListener('toggle', async () => {
+    if (!details.open || loading || loaded) return;
+    loading = true;
+    message.textContent = 'Loading volumes…';
+    try {
+      const books = await api('series/' + series.id);
+      const list = make('ul', null, 'series-volumes');
+      for (const { position, title } of books) {
+        list.append(make('li', position == null ? title : position + ' · ' + title));
+      }
+      volumes.replaceChildren(books.length ? list : make('p', 'No volumes are listed for this series.'));
+      loaded = true;
+    } catch (problem) {
+      message.textContent = problem.message;
+    } finally {
+      loading = false;
+    }
+  });
+  return details;
+}
+
 function render() {
   if (!authenticated) return;
   const pages = storageAdmin ? ['library', 'requests', 'admin'] : ['library', 'requests'];
   const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
   const discover = page === 'discover';
   const searching = discover && externalSearch && Boolean(query);
+  seriesResults.hidden = !searching || !seriesResults.childElementCount;
+  const wanderingInnFound = [...seriesResults.children].some(card => card.dataset.slug === 'the-wandering-inn');
+  seriesResult.hidden = !(searching && !wanderingInnFound && /^(?:the )?wandering inn$/i.test(query.replace(/\s+/g, ' ')));
   const adminPage = page === 'admin';
   const showAdmin = adminPage && select('#admin').hidden;
   select('#hero').hidden = !discover;
@@ -373,7 +417,7 @@ function render() {
     }
   }
   const searchTerms = discover && query ? query.toLowerCase().split(/\s+/) : [];
-  const items = searching ? results : titles.filter(title =>
+  const items = searching ? results ?? [] : titles.filter(title =>
     Boolean(title.files.length) === (page !== 'requests') &&
     (discover || filter === 'all' || title.format === filter) &&
     searchTerms.every(term => (title.title + ' ' + title.author).toLowerCase().includes(term)));
@@ -382,7 +426,8 @@ function render() {
   const empty = discover && query ? 'No matching titles.' : page === 'requests'
     ? 'Request an ebook or audiobook from Discover, or add a title manually.'
     : 'Link media files to a request to add it to your library.';
-  view.replaceChildren(...(items.length ? items.map(searching ? cardFor : rowFor) : [make('p', empty, 'empty')]));
+  const showEmpty = !searching || (results !== null && seriesResult.hidden && seriesResults.hidden);
+  view.replaceChildren(...(items.length ? items.map(searching ? cardFor : rowFor) : showEmpty ? [make('p', empty, 'empty')] : []));
 }
 
 const storageForm = select('#storage-form');
@@ -443,6 +488,7 @@ select('#search [name=q]').addEventListener('input', event => {
   query = '';
   externalSearch = false;
   results = [];
+  seriesResults.replaceChildren();
   status.textContent = '';
   render();
 });
@@ -455,22 +501,29 @@ select('#search').addEventListener('submit', async event => {
   query = entered;
   externalSearch = event.submitter?.value === 'open-library';
   status.textContent = '';
+  seriesResults.replaceChildren();
   if (!externalSearch) {
     render();
     return;
   }
-  results = [];
+  results = null;
+  seriesResult.open = false;
+  status.textContent = 'Searching catalogs…';
   render();
-  status.textContent = 'Searching Open Library…';
-  try {
-    const found = await api('search?q=' + encodeURIComponent(entered));
-    if (version !== searchVersion) return;
-    results = found;
-    render();
-    status.textContent = found.length ? 'Matches for “' + query + '”' : '';
-  } catch (problem) {
-    if (version === searchVersion) report(problem);
+  const params = '?q=' + encodeURIComponent(entered);
+  const [books, series] = await Promise.allSettled([api('search' + params), api('series' + params)]);
+  if (version !== searchVersion) return;
+  if (series.status === 'fulfilled') {
+    seriesResults.replaceChildren(...series.value.map(item => {
+      const card = seriesCard(item);
+      card.dataset.slug = item.slug ?? '';
+      return card;
+    }));
   }
+  if (books.status === 'fulfilled') results = books.value;
+  render();
+  const problems = [books, series].filter(reply => reply.status === 'rejected');
+  status.textContent = problems.map(reply => reply.reason.message).join(' ');
 });
 addEventListener('hashchange', () => {
   filter = 'all';
@@ -504,3 +557,10 @@ try {
   showAccount(false);
   select('#account-status').textContent = problem.message;
 }
+
+
+
+
+
+
+

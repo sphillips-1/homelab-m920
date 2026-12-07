@@ -41,6 +41,10 @@ p { color: var(--muted); }
 #search { display: flex; gap: 8px; max-width: 470px; margin-top: 25px; }
 input:not([type=checkbox]), select { min-width: 0; width: 100%; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 7px; background: #1c1b18; color: inherit; }
 .collection { padding: 34px 0 48px; min-height: 300px; }
+.series-result { border: 1px solid var(--edge); border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; }
+.series-result summary { cursor: pointer; font-weight: 600; }
+.series-result li { margin-block: 6px; }
+.series-volumes { list-style: none; padding-left: 0; }
 .section-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
 #filters, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #filters button { font-size: .85rem; }

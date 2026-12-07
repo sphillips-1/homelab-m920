@@ -58,12 +58,16 @@ Open your Folio HTTPS URL and choose **Sign in with authentik**. When configured
 
 ## Download and add a title
 
-1. Search the [Open Library catalog](https://openlibrary.org/dev/docs/api/search) or select **Add title**. Request the ebook, audiobook, or both. Catalog results provide work-level metadata.
+1. Select **Search catalogs** to find titles in [Open Library](https://openlibrary.org/dev/docs/api/search), or select **Add title**. Request the ebook, audiobook, or both. Catalog results provide work-level metadata.
 2. Open **Requests**, choose **Download from magnet**, and paste the magnet link for the edition you want. Folio accepts BitTorrent v1 magnets with a 40-character hexadecimal BTIH hash.
 3. Open **Download status** to check progress. When finished, choose **Link completed files** to add matching files to the library. Files stay in qBittorrent's download volume so the torrent can keep seeding. Removing a Folio entry leaves the torrent and its data in place.
 4. Play audiobooks in the browser, open PDFs, or download EPUBs for your reader. Browser audio codec support varies.
 
 You can also place your own files in Folio's media folder and choose **Link files** on the request. In Docker, copy a folder named `books` with `docker compose cp ./books folio:/data/media/`. Supported extensions are EPUB, PDF, MP3, M4B, M4A, Ogg, Opus, FLAC, and WAV. Separate audio tracks are ordered by filename.
+
+## Series search
+
+Set `FOLIO_HARDCOVER_TOKEN` to a [Hardcover API token](https://hardcover.app/account/api) in the Compose `.env` file or the Folio server environment, then recreate the Compose service or restart the standalone server. For GitHub Actions deployments, set it as a secret in the `infrastructure` environment before running **Deploy**. **Search catalogs** shows matching Hardcover series alongside Open Library books. Expand a series to see its volumes in Hardcover's catalog order, which may differ from audiobook numbering. The token stays on the server.
 
 ## Run Folio directly
 
