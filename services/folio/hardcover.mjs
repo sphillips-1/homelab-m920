@@ -35,23 +35,23 @@ export function hardcoverCatalog(token, fetchRequest = fetch) {
   return {
     enabled: Boolean(credential),
     async search(name) {
-      const normalized = name.replace(/\s+/g, ' ');
-      const escapePattern = value => value.replace(/[\\%_]/g, '\\$&');
-      const phrase = normalized.replace(/^the /i, '');
-      const { exact, matches } = await graphql(`
-        query FindSeries($exact: String!, $pattern: String!) {
-          exact: series(where: {name: {_ilike: $exact}}, limit: 8) {
+      const { search } = await graphql(`
+        query FindSeries($query: String!) {
+          search(query: $query, query_type: "series", per_page: 8) { ids }
+        }`, { query: name.replace(/\s+/g, ' ') });
+      const ids = (search.ids ?? []).map(Number).filter(id => Number.isSafeInteger(id) && id > 0 && id <= 2147483647);
+      if (ids.length === 0) return [];
+      const { series } = await graphql(`
+        query SeriesDetails($ids: [Int!]!) {
+          series(where: {id: {_in: $ids}}) {
             id name slug author { name }
           }
-          matches: series(where: {name: {_ilike: $pattern}}, order_by: {name: asc, id: asc}, limit: 8) {
-            id name slug author { name }
-          }
-        }`, { exact: escapePattern(normalized), pattern: '%' + escapePattern(phrase) + '%' });
-      const series = new Map();
-      for (const item of [...exact, ...matches]) {
-        series.set(item.id, { id: item.id, name: item.name, slug: item.slug, author: item.author?.name });
-      }
-      return [...series.values()].slice(0, 8);
+        }`, { ids });
+      const byId = new Map(series.map(item => [item.id, item]));
+      return [...new Set(ids)].filter(id => byId.has(id)).map(id => {
+        const item = byId.get(id);
+        return { id, name: item.name, slug: item.slug, author: item.author?.name };
+      });
     },
     async volumes(id) {
       const { book_series: volumes } = await graphql(`
