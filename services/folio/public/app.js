@@ -1,12 +1,3 @@
-const shelf = [
-  ['Pride and Prejudice', 'Jane Austen', '9780141439518'],
-  ['The Hobbit', 'J. R. R. Tolkien', '9780547928227'],
-  ['Jane Eyre', 'Charlotte Brontë', '9780141441146'],
-  ['Frankenstein', 'Mary Shelley', '9780141439471'],
-  ['The Left Hand of Darkness', 'Ursula K. Le Guin', '9780441478125'],
-  ['Parable of the Sower', 'Octavia E. Butler', '9781538732182']
-].map(([title, author, isbn]) => ({ title, author, cover: 'isbn:' + isbn }));
-
 const select = selector => document.querySelector(selector);
 const make = (tag, value, className) => {
   const element = document.createElement(tag);
@@ -28,7 +19,7 @@ const save = select('#save');
 const status = select('#status');
 const formats = { ebook: 'Ebook', audio: 'Audiobook' };
 let titles = [];
-let results = shelf;
+let results = [];
 let query = '';
 let filter = 'all';
 let searchVersion = 0;
@@ -63,7 +54,7 @@ function showAccount(needsSetup) {
   select('#storage-form').hidden = true;
   searchVersion++;
   titles = [];
-  results = shelf;
+  results = [];
   query = '';
   if (dialog.open) dialog.close();
   for (const id of ['workspace', 'navigation', 'manual', 'logout']) select('#' + id).hidden = true;
@@ -354,6 +345,7 @@ function render() {
   const pages = storageAdmin ? ['library', 'requests', 'admin'] : ['library', 'requests'];
   const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
   const discover = page === 'discover';
+  const searching = discover && Boolean(query);
   const adminPage = page === 'admin';
   const showAdmin = adminPage && select('#admin').hidden;
   select('#hero').hidden = !discover;
@@ -378,14 +370,14 @@ function render() {
       filters.append(chip);
     }
   }
-  const items = discover ? results : titles.filter(title =>
-    Boolean(title.files.length) === (page === 'library') && (filter === 'all' || title.format === filter));
+  const items = searching ? results : titles.filter(title =>
+    Boolean(title.files.length) === (page !== 'requests') && (discover || filter === 'all' || title.format === filter));
   const view = select('#items');
-  view.className = discover && items.length ? 'grid' : '';
-  const empty = discover ? 'No matching titles.' : page === 'library'
-    ? 'Link media files to a request to add it to your library.'
-    : 'Request an ebook or audiobook from Discover, or add a title manually.';
-  view.replaceChildren(...(items.length ? items.map(discover ? cardFor : rowFor) : [make('p', empty, 'empty')]));
+  view.className = searching && items.length ? 'grid' : '';
+  const empty = searching ? 'No matching titles.' : page === 'requests'
+    ? 'Request an ebook or audiobook from Discover, or add a title manually.'
+    : 'Link media files to a request to add it to your library.';
+  view.replaceChildren(...(items.length ? items.map(searching ? cardFor : rowFor) : [make('p', empty, 'empty')]));
 }
 
 const storageForm = select('#storage-form');
@@ -439,6 +431,15 @@ storageForm.addEventListener('submit', event => {
   updateStorage('PUT', { enabled: enabled.checked, source: source.value, reimport: reimport.checked });
 });
 select('#storage-reset').addEventListener('click', () => updateStorage('DELETE', {}));
+
+select('#search [name=q]').addEventListener('input', event => {
+  if (event.target.value.trim()) return;
+  searchVersion++;
+  query = '';
+  results = [];
+  status.textContent = '';
+  render();
+});
 
 select('#search').addEventListener('submit', async event => {
   event.preventDefault();
