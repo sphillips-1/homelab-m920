@@ -71,7 +71,7 @@ Set `FOLIO_HARDCOVER_TOKEN` to a [Hardcover API token](https://hardcover.app/acc
 
 ## Release sources
 
-Open **Sources** as the local owner or an authentik superuser. Add a name, the Torznab API URL for one Prowlarr or Jackett indexer, and its API key. Choose which formats the feed should serve. Folio searches the Books/EBook category (7020) for ebooks and the Audio/Audiobook category (3030) for audiobooks. Changes take effect immediately.
+Open **Admin → Sources** as the local owner or an authentik superuser. Add a name, the Torznab API URL for one Prowlarr or Jackett indexer, and its API key. Choose which formats the feed should serve. Folio searches the Books/EBook category (7020) for ebooks and the Audio/Audiobook category (3030) for audiobooks. Changes take effect immediately.
 
 In **Requests**, choose **Search sources** on a title and select a release. With qBittorrent configured, send the release, then use **Download status** to follow progress and link the finished files. Folio accepts BitTorrent v1 magnets and torrent files served by the configured indexer. Use the indexer's proxied torrent URLs when the tracker is on another host.
 

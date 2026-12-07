@@ -14,7 +14,6 @@
       <a href="#discover">Discover</a>
       <a href="#library">Library</a>
       <a href="#requests">Requests <span id="count"></span></a>
-      <a id="sources-link" href="#sources" hidden>Sources</a>
       <a id="admin-link" href="#admin" hidden>Admin</a>
     </nav>
     <button id="manual" class="outline" type="button" hidden>＋ Add title</button>
@@ -45,30 +44,33 @@
     </section>
     <section class="collection" id="admin" aria-labelledby="admin-heading" hidden>
       <h2 id="admin-heading">Admin</h2>
-      <p>Save storage settings, then run <a href="https://github.com/sphillips-1/homelab-m920/actions" target="_blank" rel="noopener">Deploy in GitHub Actions</a> to apply them.</p>
-      <p id="admin-running"></p>
-      <form id="storage-form" hidden>
-        <label><input type="checkbox" name="enabled"> Mount HolyArrs media read-only</label>
-        <label class="storage-path">HolyArrs media directory
-          <input name="source" maxlength="1024" required>
-        </label>
-        <p>Changing the directory may make previously linked files unavailable.</p>
-        <label><input type="checkbox" name="reimport"> Rerun audiobook import on deployment</label>
-        <div class="actions">
-          <button>Save settings</button>
-          <button type="button" id="storage-reset" class="outline">Use GitHub defaults</button>
+      <section id="sources" aria-labelledby="sources-heading" hidden>
+        <div class="section-head">
+          <h3 id="sources-heading">Sources</h3>
+          <button id="add-source" type="button">Add source</button>
         </div>
-      </form>
-      <p id="admin-status" role="status"></p>
-    </section>
-    <section class="collection" id="sources" aria-labelledby="sources-heading" hidden>
-      <div class="section-head">
-        <h2 id="sources-heading">Sources</h2>
-        <button id="add-source" type="button">Add source</button>
-      </div>
-      <p>Connect Torznab feeds to find ebook and audiobook releases for your requests.</p>
-      <p id="sources-status" role="status"></p>
-      <ul id="source-list"></ul>
+        <p>Connect Torznab feeds to find ebook and audiobook releases for your requests.</p>
+        <p id="sources-status" role="status"></p>
+        <ul id="source-list"></ul>
+      </section>
+      <section id="storage-settings" aria-labelledby="storage-heading" hidden>
+        <h3 id="storage-heading">Storage</h3>
+        <p>Save storage settings, then run <a href="https://github.com/sphillips-1/homelab-m920/actions" target="_blank" rel="noopener">Deploy in GitHub Actions</a> to apply them.</p>
+        <p id="admin-running"></p>
+        <form id="storage-form" hidden>
+          <label><input type="checkbox" name="enabled"> Mount HolyArrs media read-only</label>
+          <label class="storage-path">HolyArrs media directory
+            <input name="source" maxlength="1024" required>
+          </label>
+          <p>Changing the directory may make previously linked files unavailable.</p>
+          <label><input type="checkbox" name="reimport"> Rerun audiobook import on deployment</label>
+          <div class="actions">
+            <button>Save settings</button>
+            <button type="button" id="storage-reset" class="outline">Use GitHub defaults</button>
+          </div>
+        </form>
+        <p id="admin-status" role="status"></p>
+      </section>
     </section>
     <section class="collection" id="catalog" aria-labelledby="heading">
       <div class="section-head">

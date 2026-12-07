@@ -54,8 +54,8 @@ function showAccount(needsSetup) {
   authenticated = false;
   storageAdmin = false;
   sourcesAdmin = false;
-  select('#sources-link').hidden = true;
   select('#sources').hidden = true;
+  select('#storage-settings').hidden = true;
   select('#source-list').replaceChildren();
   select('#admin-link').hidden = true;
   select('#admin').hidden = true;
@@ -83,8 +83,9 @@ async function enterWorkspace(account) {
   const state = account ?? await api('auth');
   storageAdmin = state.storageAdmin === true;
   sourcesAdmin = state.sourcesAdmin === true;
-  select('#sources-link').hidden = !sourcesAdmin;
-  select('#admin-link').hidden = !storageAdmin;
+  select('#sources').hidden = !sourcesAdmin;
+  select('#storage-settings').hidden = !storageAdmin;
+  select('#admin-link').hidden = !(sourcesAdmin || storageAdmin);
   authenticated = true;
   select('#account').hidden = true;
   for (const id of ['workspace', 'navigation', 'manual', 'logout']) select('#' + id).hidden = false;
@@ -435,9 +436,9 @@ function seriesCard(series) {
 function render() {
   if (!authenticated) return;
   const pages = ['library', 'requests'];
-  if (storageAdmin) pages.push('admin');
-  if (sourcesAdmin) pages.push('sources');
-  const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
+  if (storageAdmin || sourcesAdmin) pages.push('admin');
+  const destination = location.hash === '#sources' ? 'admin' : location.hash.slice(1);
+  const page = pages.includes(destination) ? destination : 'discover';
   const discover = page === 'discover';
   const hasQuery = discover && Boolean(query);
   const searching = hasQuery && externalSearch;
@@ -445,24 +446,18 @@ function render() {
   const wanderingInnFound = [...seriesResults.children].some(card => card.dataset.slug === 'the-wandering-inn');
   seriesResult.hidden = !(searching && !wanderingInnFound && /^(?:the )?wandering inn$/i.test(query.replace(/\s+/g, ' ')));
   const adminPage = page === 'admin';
-  const sourcesPage = page === 'sources';
-  const showSources = sourcesPage && select('#sources').hidden;
   const showAdmin = adminPage && select('#admin').hidden;
   select('#hero').hidden = !discover;
   select('#admin').hidden = !adminPage;
-  select('#sources').hidden = !sourcesPage;
-  select('#catalog').hidden = adminPage || sourcesPage;
+  select('#catalog').hidden = adminPage;
   document.querySelectorAll('nav a').forEach(link => {
     if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   select('#count').textContent = titles.filter(title => !title.files.length).length || '';
   if (adminPage) {
-    if (showAdmin) loadStorage();
-    return;
-  }
-  if (sourcesPage) {
-    if (showSources) loadSources();
+    if (showAdmin && sourcesAdmin) loadSources();
+    if (showAdmin && storageAdmin) loadStorage();
     return;
   }
   const discoverHeading = searching ? 'Catalog results' : hasQuery ? 'Library results' : 'Browse titles';
