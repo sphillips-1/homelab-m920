@@ -136,6 +136,7 @@ function showEditor(title, elements, label, submit) {
   fields.replaceChildren(...elements);
   dialogStatus.textContent = '';
   save.textContent = label;
+  save.hidden = false;
   save.disabled = !submit;
   submitEditor = submit;
   dialog.showModal();
@@ -212,13 +213,15 @@ async function searchSources(title) {
   const message = make('p', 'Searching sources…');
   message.setAttribute('role', 'status');
   showEditor(title.title, [message], 'Send to qBittorrent', null);
+  save.hidden = true;
   try {
-    const { results, failures } = await api(path + '/releases', 'POST', {});
+    const { results, searched, failures } = await api(path + '/releases', 'POST', {});
     if (!dialog.open || !fields.contains(message)) return;
     message.textContent = [
-      results.length ? '' : 'No releases found.',
+      !searched.length && !failures.length ? 'No enabled sources for this format.' : '',
+      searched.length ? (results.length ? 'Searched ' : 'No releases found in ') + searched.join(', ') + '.' : '',
       failures.length ? 'Could not search ' + failures.join(', ') + '.' : '',
-      title.downloaderEnabled ? '' : 'Configure qBittorrent to download releases.'
+      results.length && !title.downloaderEnabled ? 'Configure qBittorrent to download releases.' : ''
     ].filter(Boolean).join(' ');
     if (!results.length) return;
     const options = make('select');
@@ -231,6 +234,7 @@ async function searchSources(title) {
     label.append(options);
     fields.append(label);
     if (title.downloaderEnabled) {
+      save.hidden = false;
       submitEditor = () => api(path + '/download', 'POST', { releaseId: options.value });
       options.addEventListener('change', () => { save.disabled = !options.value; });
     }

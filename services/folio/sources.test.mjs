@@ -14,6 +14,8 @@ test('searches matching Torznab feeds and resolves releases for the original req
   const source = await manager.manage({ method: 'POST', body: config });
   assert.equal(source.hasKey, true);
   assert.equal(source.api_key, undefined);
+  await manager.manage({ method: 'POST', body: { ...config, name: 'Offline indexer', url: 'https://offline.example/api' } });
+  await manager.manage({ method: 'POST', body: { ...config, name: 'Empty indexer', url: 'https://empty.example/api' } });
 
   const magnetHash = 'a'.repeat(40);
   const magnet = 'magnet:?xt=urn:btih:' + magnetHash;
@@ -21,6 +23,8 @@ test('searches matching Torznab feeds and resolves releases for the original req
   const torrent = 'd4:info' + info + 'e';
   const requests = t.mock.method(globalThis, 'fetch', async address => {
     const url = new URL(address);
+    if (url.hostname === 'offline.example') return new Response('', { status: 503 });
+    if (url.hostname === 'empty.example') return new Response('<rss><channel></channel></rss>');
     if (url.href === feed + '/download?token=abc') return new Response(torrent);
     assert.equal(url.origin, feed);
     assert.equal(url.searchParams.get('cat'), '3030');
@@ -35,10 +39,11 @@ test('searches matching Torznab feeds and resolves releases for the original req
   });
 
   const title = { id: 1, title: 'Book', format: 'audio' };
-  assert.deepEqual(await manager.search({ ...title, format: 'ebook' }), { results: [], failures: [] });
+  assert.deepEqual(await manager.search({ ...title, format: 'ebook' }), { results: [], searched: [], failures: [] });
   assert.equal(requests.mock.callCount(), 0);
-  const { results, failures } = await manager.search(title);
-  assert.deepEqual(failures, []);
+  const { results, searched, failures } = await manager.search(title);
+  assert.deepEqual(searched, ['Indexer', 'Empty indexer']);
+  assert.deepEqual(failures, ['Offline indexer']);
   assert.equal(results.length, 2);
   const [{ id, ...release }, second] = results;
   assert.deepEqual(release, { title: 'Book & Audio', seeders: 9, source: 'Indexer' });
@@ -51,5 +56,5 @@ test('searches matching Torznab feeds and resolves releases for the original req
   await manager.manage({ method: 'PUT', body: { ...config, apiKey: undefined, enabled: false } }, null, source.id);
   await assert.rejects(manager.resolve(title, id), { status: 404 });
   await manager.manage({ method: 'DELETE' }, null, source.id);
-  assert.deepEqual(await manager.manage({ method: 'GET' }), []);
+  assert.deepEqual((await manager.manage({ method: 'GET' })).map(entry => entry.name), ['Offline indexer', 'Empty indexer']);
 });

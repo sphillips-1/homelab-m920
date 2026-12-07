@@ -172,11 +172,12 @@ export function sourceManager(db, body, json, error) {
           cached.set(id, { link, titleId: title.id, source, expires: Date.now() + 10 * 60_000 });
           return { ...result, id, source: source.name };
         });
-        return { found };
+        return { found, searched: source.name };
       } catch { return { failed: source.name }; }
     }));
     return {
       results: groups.flatMap(group => group.found ?? []).sort((a, b) => b.seeders - a.seeders),
+      searched: groups.flatMap(group => group.searched ? [group.searched] : []),
       failures: groups.flatMap(group => group.failed ? [group.failed] : [])
     };
   }
