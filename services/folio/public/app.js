@@ -439,7 +439,8 @@ function render() {
   if (sourcesAdmin) pages.push('sources');
   const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
   const discover = page === 'discover';
-  const searching = discover && externalSearch && Boolean(query);
+  const hasQuery = discover && Boolean(query);
+  const searching = hasQuery && externalSearch;
   seriesResults.hidden = !searching || !seriesResults.childElementCount;
   const wanderingInnFound = [...seriesResults.children].some(card => card.dataset.slug === 'the-wandering-inn');
   seriesResult.hidden = !(searching && !wanderingInnFound && /^(?:the )?wandering inn$/i.test(query.replace(/\s+/g, ' ')));
@@ -464,7 +465,8 @@ function render() {
     if (showSources) loadSources();
     return;
   }
-  select('#heading').textContent = discover ? (query ? 'Search results' : 'Browse titles') : page === 'library' ? 'Your library' : 'Requested titles';
+  const discoverHeading = searching ? 'Catalog results' : hasQuery ? 'Library results' : 'Browse titles';
+  select('#heading').textContent = discover ? discoverHeading : page === 'library' ? 'Your library' : 'Requested titles';
   const filters = select('#filters');
   filters.replaceChildren();
   if (!discover) {
@@ -481,7 +483,7 @@ function render() {
     searchTerms.every(term => (title.title + ' ' + title.author).toLowerCase().includes(term)));
   const view = select('#items');
   view.className = searching && items.length ? 'grid' : '';
-  const empty = discover && query ? 'No matching titles.' : page === 'requests'
+  const empty = searching ? 'No matches in the catalogs.' : hasQuery ? 'No matches in your library.' : page === 'requests'
     ? 'Request an ebook or audiobook from Discover, or add a title manually.'
     : 'Link media files to a request to add it to your library.';
   const showEmpty = !searching || (results !== null && seriesResult.hidden && seriesResults.hidden);
