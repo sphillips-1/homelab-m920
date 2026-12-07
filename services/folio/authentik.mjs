@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 
 const flowAge = 600;
+const adminScope = process.env.FOLIO_AUTHENTIK_ADMIN_SCOPE;
 const callbackPath = '/api/auth/authentik/callback';
 
 export function authentik(db, error) {
@@ -65,7 +66,7 @@ export function authentik(db, error) {
         const state = oidc.randomState();
         const nonce = oidc.randomNonce();
         const authorization = oidc.buildAuthorizationUrl(config, {
-          scope: 'openid',
+          scope: adminScope ? 'openid ' + adminScope : 'openid',
           response_type: 'code',
           redirect_uri: redirectUri.href,
           code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
@@ -103,7 +104,7 @@ export function authentik(db, error) {
       if (!identity?.sub || (ownerSubject && identity.sub !== ownerSubject)) {
         return redirect(res, '/?sso=denied', clear);
       }
-      return redirect(res, '/', [clear, startSession(req)]);
+      return redirect(res, '/', [clear, startSession(req, Boolean(adminScope) && identity.folio_admin === true)]);
     } catch {
       return redirect(res, '/?sso=failed', clear);
     }

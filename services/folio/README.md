@@ -10,6 +10,10 @@ Folio opens at [folio.shelfgoblin.dev](https://folio.shelfgoblin.dev/). An authe
 
 Application configuration is under `/srv/homelab/appdata/folio` and `/srv/homelab/appdata/folio-qbittorrent`. The deployment generates downloader credentials in the root-owned `/srv/homelab/appdata/folio-deploy` directory. Back up those directories and `/srv/homelab/media/folio` for recovery.
 
+## Admin storage settings
+
+Sign in as an authentik superuser with Folio access and open **Admin**. Sign out and back in if you were signed in before the admin feature was enabled. The page controls `FOLIO_HOLYARRS_MEDIA`, `FOLIO_HOLYARRS_MEDIA_PATH`, and `FOLIO_REIMPORT_AUDIOBOOKS`. Saving sets overrides in Folio's database for the next m920 **Deploy** workflow. **Use GitHub defaults** clears the overrides. The page shows the current mount separately from the saved values.
+
 ## Link audiobooks from HolyArrs storage
 
 The first m920 deployment with bulk import links the existing audiobooks into **Library**. It reads titles, authors, and track order from Audiobookshelf's catalog. It also links supported audio files outside the catalog using their folders. The import writes only to Folio's database and reports its counts in the deployment logs.

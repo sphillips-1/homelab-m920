@@ -36,6 +36,7 @@ let submitEditor;
 let authenticated = false;
 let setup = false;
 let authentikEnabled = false;
+let storageAdmin = false;
 
 async function api(path, method = 'GET', data) {
   const response = await fetch('/api/' + path, {
@@ -56,6 +57,10 @@ async function api(path, method = 'GET', data) {
 function showAccount(needsSetup) {
   setup = needsSetup;
   authenticated = false;
+  storageAdmin = false;
+  select('#admin-link').hidden = true;
+  select('#admin').hidden = true;
+  select('#storage-form').hidden = true;
   searchVersion++;
   titles = [];
   results = shelf;
@@ -73,7 +78,10 @@ function showAccount(needsSetup) {
   password.minLength = setup ? 12 : 1;
 }
 
-async function enterWorkspace() {
+async function enterWorkspace(account) {
+  const state = account ?? await api('auth');
+  storageAdmin = state.storageAdmin === true;
+  select('#admin-link').hidden = !storageAdmin;
   authenticated = true;
   select('#account').hidden = true;
   for (const id of ['workspace', 'navigation', 'manual', 'logout']) select('#' + id).hidden = false;
@@ -343,14 +351,23 @@ function rowFor(item) {
 
 function render() {
   if (!authenticated) return;
-  const page = ['library', 'requests'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
+  const pages = storageAdmin ? ['library', 'requests', 'admin'] : ['library', 'requests'];
+  const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
   const discover = page === 'discover';
+  const adminPage = page === 'admin';
+  const showAdmin = adminPage && select('#admin').hidden;
   select('#hero').hidden = !discover;
+  select('#admin').hidden = !adminPage;
+  select('#catalog').hidden = adminPage;
   document.querySelectorAll('nav a').forEach(link => {
     if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   select('#count').textContent = titles.filter(title => !title.files.length).length || '';
+  if (adminPage) {
+    if (showAdmin) loadStorage();
+    return;
+  }
   select('#heading').textContent = discover ? (query ? 'Search results' : 'Browse titles') : page === 'library' ? 'Your library' : 'Requested titles';
   const filters = select('#filters');
   filters.replaceChildren();
@@ -370,6 +387,58 @@ function render() {
     : 'Request an ebook or audiobook from Discover, or add a title manually.';
   view.replaceChildren(...(items.length ? items.map(discover ? cardFor : rowFor) : [make('p', empty, 'empty')]));
 }
+
+const storageForm = select('#storage-form');
+const storageStatus = select('#admin-status');
+
+function showStorage({ running, defaults, saved }) {
+  select('#admin-running').textContent = running.enabled
+    ? 'Current mount: ' + running.source
+    : 'Current mount is disabled.';
+  const edit = saved ?? defaults;
+  storageForm.elements.enabled.checked = edit.enabled;
+  storageForm.elements.source.value = edit.source;
+  storageForm.elements.reimport.checked = edit.reimport;
+  select('#storage-reset').disabled = !saved;
+  storageForm.hidden = false;
+}
+
+async function loadStorage() {
+  storageForm.hidden = true;
+  storageStatus.textContent = 'Loading storage settings…';
+  try {
+    showStorage(await api('admin/storage'));
+    storageStatus.textContent = '';
+  } catch (problem) {
+    storageStatus.textContent = problem.message;
+  }
+}
+
+async function updateStorage(method, value) {
+  const submit = storageForm.querySelector('button[type=submit], button:not([type])');
+  const reset = select('#storage-reset');
+  submit.disabled = true;
+  const resetWasDisabled = reset.disabled;
+  reset.disabled = true;
+  try {
+    showStorage(await api('admin/storage', method, value));
+    storageStatus.textContent = method === 'PUT'
+      ? 'Saved for the next m920 deployment.'
+      : 'GitHub defaults will apply on the next m920 deployment.';
+  } catch (problem) {
+    reset.disabled = resetWasDisabled;
+    storageStatus.textContent = problem.message;
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+storageForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const { enabled, source, reimport } = storageForm.elements;
+  updateStorage('PUT', { enabled: enabled.checked, source: source.value, reimport: reimport.checked });
+});
+select('#storage-reset').addEventListener('click', () => updateStorage('DELETE', {}));
 
 select('#search').addEventListener('submit', async event => {
   event.preventDefault();
@@ -403,7 +472,7 @@ try {
     url.searchParams.delete('sso');
     history.replaceState(null, '', url);
   }
-  if (state.authenticated) await enterWorkspace();
+  if (state.authenticated) await enterWorkspace(state);
   else {
     showAccount(state.setup);
     if (authentikEnabled && ssoResult) {

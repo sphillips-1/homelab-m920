@@ -54,6 +54,12 @@ if (process.argv[2] === 'preflight') {
   assert.equal(redirect.searchParams.get('redirect_uri'), new URL('/api/auth/authentik/callback', publicUrl).href, 'Unexpected callback URL.');
   assert.equal(redirect.searchParams.get('code_challenge_method'), 'S256', 'The authentik sign-in request omitted PKCE.');
 
+  const adminScope = process.env.FOLIO_AUTHENTIK_ADMIN_SCOPE;
+  if (adminScope) {
+    assert.ok(redirect.searchParams.get('scope')?.split(' ').includes(adminScope), 'Folio sign-in omitted the admin scope.');
+    assert.ok(metadata.scopes_supported?.includes(adminScope), 'Authentik discovery omitted the Folio admin scope.');
+  }
+
   const webUi = new URL('http://127.0.0.1:6271/');
   await (await waitFor(webUi)).body?.cancel();
   const username = process.env.FOLIO_QBIT_USER || 'admin';

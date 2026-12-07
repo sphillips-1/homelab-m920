@@ -1,3 +1,4 @@
+import { storageAdmin } from './storage-settings.mjs';
 import { mediaTypes as types } from './media-types.mjs';
 import { auth } from './auth.mjs';
 import { downloader, magnetHash } from './downloader.mjs';
@@ -144,6 +145,7 @@ async function search(query) {
 }
 
 const authentication = auth(db, body, json, error);
+const manageStorage = process.env.FOLIO_ADMIN_STORAGE === '1' ? storageAdmin(db, body, json, error) : null;
 const downloadByTitle = db.prepare('SELECT hash FROM downloads WHERE title_id = ?');
 const downloadByHash = db.prepare('SELECT title_id FROM downloads WHERE hash = ?');
 const reserveDownload = db.prepare('INSERT OR IGNORE INTO downloads VALUES (?, ?)');
@@ -223,6 +225,11 @@ const server = createServer(async (req, res) => {
       return await authentication.handle(req, res, pathname);
     }
     if (!authentication.signedIn(req)) throw error(401, 'Sign in to Folio.');
+    if (pathname === '/api/admin/storage') {
+      if (!manageStorage) throw error(404, 'Storage administration is unavailable.');
+      if (!authentication.isAdmin(req)) throw error(403, 'Administrator access required.');
+      return await manageStorage(req, res);
+    }
     if (method === 'GET' && pathname === '/api/titles') {
       return json(res, db.prepare('SELECT * FROM titles ORDER BY id DESC').all().map(row => ({ ...unpack(row), hasDownload: Boolean(downloadByTitle.get(row.id)), downloaderEnabled: downloader.enabled })));
     }

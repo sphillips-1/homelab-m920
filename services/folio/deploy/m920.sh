@@ -6,6 +6,34 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 export FOLIO_PUBLIC_URL=https://folio.shelfgoblin.dev
 export FOLIO_AUTHENTIK_ISSUER=https://auth.shelfgoblin.dev/application/o/folio/
 export FOLIO_QBIT_USER=admin
+export FOLIO_AUTHENTIK_ADMIN_SCOPE=folio_admin
+
+export FOLIO_DEFAULT_HOLYARRS_MEDIA=${FOLIO_HOLYARRS_MEDIA:-true}
+export FOLIO_DEFAULT_HOLYARRS_MEDIA_PATH=${FOLIO_HOLYARRS_MEDIA_PATH:-}
+export FOLIO_DEFAULT_REIMPORT_AUDIOBOOKS=${FOLIO_REIMPORT_AUDIOBOOKS:-false}
+saved_storage=$(docker run --rm --network none --user 0:0 \
+  --mount type=bind,source=/srv/homelab/appdata,target=/appdata,readonly \
+  --mount "type=bind,source=$PWD/storage-settings.mjs,target=/storage-settings.mjs,readonly" \
+  node:24-alpine node --input-type=module -e '
+    import { existsSync } from "node:fs";
+    import { DatabaseSync } from "node:sqlite";
+    import { readStorageSettings } from "/storage-settings.mjs";
+    const path = "/appdata/folio/folio.sqlite";
+    if (!existsSync(path)) console.log("null");
+    else {
+      const db = new DatabaseSync(path, { readOnly: true });
+      db.exec("PRAGMA busy_timeout = 5000");
+      console.log(JSON.stringify(readStorageSettings(db)));
+      db.close();
+    }
+  ')
+if [[ "$saved_storage" != null ]]; then
+  FOLIO_HOLYARRS_MEDIA=$(jq -r '.enabled' <<< "$saved_storage")
+  FOLIO_HOLYARRS_MEDIA_PATH=$(jq -er '.source' <<< "$saved_storage")
+  FOLIO_REIMPORT_AUDIOBOOKS=$(jq -r '.reimport' <<< "$saved_storage")
+  export FOLIO_HOLYARRS_MEDIA FOLIO_HOLYARRS_MEDIA_PATH FOLIO_REIMPORT_AUDIOBOOKS
+  echo "Using storage settings saved by a Folio administrator."
+fi
 
 compose=(docker compose --project-name folio -f compose.yaml -f compose.m920.yaml)
 case "${FOLIO_HOLYARRS_MEDIA:-true}" in
