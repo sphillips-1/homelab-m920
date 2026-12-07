@@ -70,9 +70,10 @@ export function magnetHash(value) {
 
 export const downloader = {
   enabled,
-  async add(magnet, hash) {
+  async add(magnet, hash, torrent) {
     const form = new FormData();
-    form.set('urls', magnet);
+    if (torrent) form.set('torrents', new Blob([torrent], { type: 'application/x-bittorrent' }), 'release.torrent');
+    else form.set('urls', magnet);
     form.set('savepath', '/downloads/' + hash);
     form.set('autoTMM', 'false');
     form.set('useDownloadPath', 'false');
@@ -81,7 +82,7 @@ export const downloader = {
     // Current qBittorrent returns counts, while older WebUI APIs return plain text.
     const added = result.startsWith('{') ? JSON.parse(result) : null;
     if (result !== 'Ok.' && !(added?.success_count > 0 || added?.pending_count > 0)) {
-      throw Object.assign(new Error('qBittorrent could not add this magnet.'), { status: 502 });
+      throw Object.assign(new Error('qBittorrent could not add this release.'), { status: 502 });
     }
   },
   async info(hash) {

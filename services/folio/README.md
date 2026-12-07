@@ -69,6 +69,12 @@ You can also place your own files in Folio's media folder and choose **Link file
 
 Set `FOLIO_HARDCOVER_TOKEN` to a [Hardcover API token](https://hardcover.app/account/api) in the Compose `.env` file or the Folio server environment, then recreate the Compose service or restart the standalone server. For GitHub Actions deployments, set it as a secret in the `infrastructure` environment before running **Deploy**. **Search catalogs** shows matching Hardcover series alongside Open Library books. Expand a series to see its volumes in Hardcover's catalog order, which may differ from audiobook numbering. The token stays on the server.
 
+## Release sources
+
+Open **Sources** as the local owner or an authentik superuser. Add a name, the Torznab API URL for one Prowlarr or Jackett indexer, and its API key. Choose which formats the feed should serve. Folio searches the Books/EBook category (7020) for ebooks and the Audio/Audiobook category (3030) for audiobooks. Changes take effect immediately.
+
+In **Requests**, choose **Search sources** on a title and select a release. With qBittorrent configured, send the release, then use **Download status** to follow progress and link the finished files. Folio accepts BitTorrent v1 magnets and torrent files served by the configured indexer. Use the indexer's proxied torrent URLs when the tracker is on another host.
+
 ## Run Folio directly
 
 Use Node.js 24 or newer and run `npm ci` followed by `npm start`, then visit [Folio](http://127.0.0.1:6270). Folio creates `data/folio.sqlite` and `data/media`. Set `FOLIO_DATA` to change the data directory or `PORT` to change the port. The documented dedicated downloader setup uses Docker Compose.

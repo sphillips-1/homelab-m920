@@ -3,6 +3,7 @@ import { hardcoverCatalog } from './hardcover.mjs';
 import { mediaTypes as types } from './media-types.mjs';
 import { auth } from './auth.mjs';
 import { downloader, magnetHash } from './downloader.mjs';
+import { sourceManager } from './sources.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
@@ -148,28 +149,34 @@ async function search(query) {
 
 const authentication = auth(db, body, json, error);
 const manageStorage = process.env.FOLIO_ADMIN_STORAGE === '1' ? storageAdmin(db, body, json, error) : null;
+const sources = sourceManager(db, body, json, error);
 const downloadByTitle = db.prepare('SELECT hash FROM downloads WHERE title_id = ?');
 const downloadByHash = db.prepare('SELECT title_id FROM downloads WHERE hash = ?');
 const reserveDownload = db.prepare('INSERT OR IGNORE INTO downloads VALUES (?, ?)');
 const storeFiles = db.prepare('UPDATE titles SET files = ? WHERE id = ? RETURNING *');
 
 async function handleDownload(req, res, title) {
-  const existing = downloadByTitle.get(title.id);
   if (req.method === 'POST') {
-    const { magnet } = await body(req);
-    const hash = magnetHash(magnet);
-    if (!hash) throw error(400, 'Enter a magnet link with a 40-character BTIH hash.');
+    const { magnet, releaseId } = await body(req);
     if (!downloader.enabled) throw error(503, 'Configure qBittorrent credentials to enable downloads.');
     if (title.files.length) throw error(409, 'This title already has linked files.');
+    const release = releaseId === undefined ? { magnet, hash: magnetHash(magnet) } : await sources.resolve(title, releaseId);
+    const { hash } = release;
+    if (!hash) throw error(400, 'Enter a magnet link with a 40-character BTIH hash.');
+    const current = titleById.get(title.id);
+    if (!current) throw error(404, 'Title unavailable.');
+    if (unpack(current).files.length) throw error(409, 'This title already has linked files.');
+    const existing = downloadByTitle.get(title.id);
     if (existing && existing.hash !== hash) throw error(409, 'This request already has a download.');
     reserveDownload.run(title.id, hash);
     if (downloadByHash.get(hash)?.title_id !== title.id) {
       throw error(409, 'This torrent is already assigned to another request.');
     }
     // Reserve the hash before calling qBittorrent so retrying an interrupted submission uses the same torrent.
-    if (!await downloader.info(hash)) await downloader.add(magnet, hash);
+    if (!await downloader.info(hash)) await downloader.add(release.magnet, hash, release.torrent);
     return json(res, { submitted: true }, 202);
   }
+  const existing = downloadByTitle.get(title.id);
   if (!existing) throw error(404, 'This request has no download.');
   const torrent = await downloader.info(existing.hash);
   const complete = Boolean(torrent && torrent.progress === 1 && torrent.amount_left === 0 &&
@@ -227,13 +234,22 @@ const server = createServer(async (req, res) => {
       return await authentication.handle(req, res, pathname);
     }
     if (!authentication.signedIn(req)) throw error(401, 'Sign in to Folio.');
+    const sourcePath = /^\/api\/sources(?:\/([1-9]\d{0,14}))?$/.exec(pathname);
+    if (sourcePath) {
+      if (!authentication.isAdmin(req)) throw error(403, 'Administrator access required.');
+      return await sources.manage(req, res, sourcePath[1] ? Number(sourcePath[1]) : null);
+    }
     if (pathname === '/api/admin/storage') {
       if (!manageStorage) throw error(404, 'Storage administration is unavailable.');
       if (!authentication.isAdmin(req)) throw error(403, 'Administrator access required.');
       return await manageStorage(req, res);
     }
     if (method === 'GET' && pathname === '/api/titles') {
-      return json(res, db.prepare('SELECT * FROM titles ORDER BY id DESC').all().map(row => ({ ...unpack(row), hasDownload: Boolean(downloadByTitle.get(row.id)), downloaderEnabled: downloader.enabled })));
+      const enabledSources = sources.available();
+      return json(res, db.prepare('SELECT * FROM titles ORDER BY id DESC').all().map(row => ({
+        ...unpack(row), hasDownload: Boolean(downloadByTitle.get(row.id)), downloaderEnabled: downloader.enabled,
+        sourcesAvailable: enabledSources.some(source => source[row.format])
+      })));
     }
     if (method === 'GET' && pathname === '/api/files') return json(res, await scan());
     if (method === 'GET' && pathname === '/api/search') return json(res, await search(searchParams.get('q')?.trim()));
@@ -271,11 +287,17 @@ const server = createServer(async (req, res) => {
         .run(key, title.trim(), author.trim(), cover, format);
       return json(res, unpack(db.prepare('SELECT * FROM titles WHERE work = ? AND format = ?').get(key, format)));
     }
-    const match = /^\/api\/titles\/(\d+)(?:\/files(?:\/(\d+))?|\/download)?$/.exec(pathname);
+    const match = /^\/api\/titles\/(\d+)(?:\/files(?:\/(\d+))?|\/download|\/releases)?$/.exec(pathname);
     if (!match) throw error(404, 'Page unavailable.');
     const row = titleById.get(Number(match[1]));
     if (!row) throw error(404, 'Title unavailable.');
     const title = unpack(row);
+    if (pathname.endsWith('/releases')) {
+      if (method !== 'POST') throw error(405, 'Method unavailable.');
+      await body(req);
+      if (title.files.length) throw error(409, 'This title already has linked files.');
+      return json(res, await sources.search(title));
+    }
     if (pathname.endsWith('/download')) return await handleDownload(req, res, title);
     if (method === 'PUT' && pathname.endsWith('/files')) {
       const { files } = await body(req);
@@ -315,9 +337,3 @@ const server = createServer(async (req, res) => {
 const host = process.env.FOLIO_HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 6270);
 server.listen(port, host, () => console.log(`Folio is listening on http://${host}:${server.address().port}`));
-
-
-
-
-
-

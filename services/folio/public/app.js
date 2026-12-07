@@ -31,6 +31,7 @@ let authenticated = false;
 let setup = false;
 let authentikEnabled = false;
 let storageAdmin = false;
+let sourcesAdmin = false;
 
 async function api(path, method = 'GET', data) {
   const response = await fetch('/api/' + path, {
@@ -52,6 +53,10 @@ function showAccount(needsSetup) {
   setup = needsSetup;
   authenticated = false;
   storageAdmin = false;
+  sourcesAdmin = false;
+  select('#sources-link').hidden = true;
+  select('#sources').hidden = true;
+  select('#source-list').replaceChildren();
   select('#admin-link').hidden = true;
   select('#admin').hidden = true;
   select('#storage-form').hidden = true;
@@ -77,6 +82,8 @@ function showAccount(needsSetup) {
 async function enterWorkspace(account) {
   const state = account ?? await api('auth');
   storageAdmin = state.storageAdmin === true;
+  sourcesAdmin = state.sourcesAdmin === true;
+  select('#sources-link').hidden = !sourcesAdmin;
   select('#admin-link').hidden = !storageAdmin;
   authenticated = true;
   select('#account').hidden = true;
@@ -194,6 +201,38 @@ function submitMagnet(title) {
     api('titles/' + title.id + '/download', 'POST', { magnet: magnet.value.trim() }));
 }
 
+async function searchSources(title) {
+  const path = 'titles/' + title.id;
+  const message = make('p', 'Searching sources…');
+  message.setAttribute('role', 'status');
+  showEditor(title.title, [message], 'Send to qBittorrent', null);
+  try {
+    const { results, failures } = await api(path + '/releases', 'POST', {});
+    if (!dialog.open || !fields.contains(message)) return;
+    message.textContent = [
+      results.length ? '' : 'No releases found.',
+      failures.length ? 'Could not search ' + failures.join(', ') + '.' : '',
+      title.downloaderEnabled ? '' : 'Configure qBittorrent to download releases.'
+    ].filter(Boolean).join(' ');
+    if (!results.length) return;
+    const options = make('select');
+    options.required = true;
+    options.add(new Option('Choose a release', ''));
+    for (const release of results) {
+      options.add(new Option([release.title, release.source, release.seeders + ' seeders'].join(' · '), release.id));
+    }
+    const label = make('label', 'Release', 'stack');
+    label.append(options);
+    fields.append(label);
+    if (title.downloaderEnabled) {
+      submitEditor = () => api(path + '/download', 'POST', { releaseId: options.value });
+      options.addEventListener('change', () => { save.disabled = !options.value; });
+    }
+  } catch (problem) {
+    message.textContent = problem.message;
+  }
+}
+
 async function inspectDownload(title) {
   const path = 'titles/' + title.id + '/download';
   const download = await api(path);
@@ -214,13 +253,20 @@ async function inspectDownload(title) {
   }, 'outline'));
   function showDownload(current) {
     const summary = current.state === 'Awaiting submission'
-      ? 'qBittorrent has yet to report this torrent. You can retry the same magnet.'
+      ? 'qBittorrent has yet to report this torrent. You can retry submitting the same release.'
       : 'qBittorrent · ' + Math.round(current.progress * 100) + '% · ' + current.state;
     const retry = button('Retry magnet', () => {
       dialog.close();
       submitMagnet(title);
     }, 'outline');
-    showEditor(title.title, [make('p', summary), actions, ...(!current.complete ? [retry] : [])],
+    if (!current.complete) actions.append(retry);
+    if (current.state === 'Awaiting submission' && title.sourcesAvailable) {
+      actions.append(button('Search sources', () => {
+        dialog.close();
+        searchSources(title);
+      }, 'outline'));
+    }
+    showEditor(title.title, [make('p', summary), actions],
       'Link completed files', current.complete ? () => api(path, 'PUT', {}) : null);
   }
   showDownload(download);
@@ -341,6 +387,9 @@ function rowFor(item) {
       } catch (problem) { report(problem); }
     }, 'outline'));
   }
+  if (!item.files.length && item.sourcesAvailable && !item.hasDownload) {
+    actions.prepend(button('Search sources', () => searchSources(item), 'outline'));
+  }
   row.append(info, actions);
   return row;
 }
@@ -385,7 +434,9 @@ function seriesCard(series) {
 
 function render() {
   if (!authenticated) return;
-  const pages = storageAdmin ? ['library', 'requests', 'admin'] : ['library', 'requests'];
+  const pages = ['library', 'requests'];
+  if (storageAdmin) pages.push('admin');
+  if (sourcesAdmin) pages.push('sources');
   const page = pages.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'discover';
   const discover = page === 'discover';
   const searching = discover && externalSearch && Boolean(query);
@@ -393,10 +444,13 @@ function render() {
   const wanderingInnFound = [...seriesResults.children].some(card => card.dataset.slug === 'the-wandering-inn');
   seriesResult.hidden = !(searching && !wanderingInnFound && /^(?:the )?wandering inn$/i.test(query.replace(/\s+/g, ' ')));
   const adminPage = page === 'admin';
+  const sourcesPage = page === 'sources';
+  const showSources = sourcesPage && select('#sources').hidden;
   const showAdmin = adminPage && select('#admin').hidden;
   select('#hero').hidden = !discover;
   select('#admin').hidden = !adminPage;
-  select('#catalog').hidden = adminPage;
+  select('#sources').hidden = !sourcesPage;
+  select('#catalog').hidden = adminPage || sourcesPage;
   document.querySelectorAll('nav a').forEach(link => {
     if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -404,6 +458,10 @@ function render() {
   select('#count').textContent = titles.filter(title => !title.files.length).length || '';
   if (adminPage) {
     if (showAdmin) loadStorage();
+    return;
+  }
+  if (sourcesPage) {
+    if (showSources) loadSources();
     return;
   }
   select('#heading').textContent = discover ? (query ? 'Search results' : 'Browse titles') : page === 'library' ? 'Your library' : 'Requested titles';
@@ -431,6 +489,70 @@ function render() {
 }
 
 const storageForm = select('#storage-form');
+const sourcesStatus = select('#sources-status');
+const sourceList = select('#source-list');
+
+async function loadSources() {
+  sourcesStatus.textContent = 'Loading sources…';
+  try {
+    const sources = await api('sources');
+    if (!sourcesAdmin) return;
+    sourcesStatus.textContent = sources.length ? '' : 'No sources configured.';
+    sourceList.replaceChildren(...sources.map(source => {
+      const item = make('li');
+      const formats = [source.ebook && 'Ebooks', source.audio && 'Audiobooks'].filter(Boolean).join(', ');
+      const actions = make('div', null, 'actions');
+      actions.append(button('Edit', () => editSource(source), 'outline'),
+        button('Remove', () => {
+          showEditor('Remove ' + source.name, [make('p', 'Folio will stop searching this feed.')], 'Remove source', async () => {
+            await api('sources/' + source.id, 'DELETE', {});
+            await loadSources();
+          });
+        }, 'outline'));
+      item.append(make('strong', source.name), make('p', formats + (source.enabled ? '' : ' · Disabled')), actions);
+      return item;
+    }));
+  } catch (problem) {
+    sourcesStatus.textContent = problem.message;
+  }
+}
+
+function editSource(source) {
+  const controls = [];
+  function field(text, type, value, maxLength) {
+    const input = make('input');
+    input.type = type;
+    const label = make('label', text, type === 'checkbox' ? 'source-checkbox' : 'stack');
+    label.append(input);
+    controls.push(label);
+    if (type === 'checkbox') input.checked = Boolean(value);
+    else {
+      input.value = value ?? '';
+      input.maxLength = maxLength;
+      input.required = type !== 'password';
+    }
+    return input;
+  }
+  const name = field('Name', 'text', source?.name, 80);
+  const url = field('Torznab API URL', 'url', source?.url, 2048);
+  const apiKey = field('API key', 'password', '', 512);
+  apiKey.autocomplete = 'new-password';
+  if (source?.hasKey) apiKey.placeholder = 'Saved key';
+  const clearKey = source?.hasKey ? field('Clear saved API key', 'checkbox', false) : null;
+  const ebook = field('Search for ebooks', 'checkbox', source?.ebook ?? true);
+  const audio = field('Search for audiobooks', 'checkbox', source?.audio ?? true);
+  const enabled = field('Enabled', 'checkbox', source?.enabled ?? true);
+  showEditor(source ? 'Edit source' : 'Add source', controls, 'Save source', async () => {
+    await api(source ? 'sources/' + source.id : 'sources', source ? 'PUT' : 'POST', {
+      name: name.value, url: url.value, apiKey: clearKey?.checked ? '' : apiKey.value || undefined,
+      ebook: ebook.checked, audio: audio.checked, enabled: enabled.checked
+    });
+    await loadSources();
+  });
+}
+
+select('#add-source').addEventListener('click', () => editSource());
+
 const storageStatus = select('#admin-status');
 
 function showStorage({ running, defaults, saved }) {
@@ -557,10 +679,3 @@ try {
   showAccount(false);
   select('#account-status').textContent = problem.message;
 }
-
-
-
-
-
-
-

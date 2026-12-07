@@ -62,7 +62,7 @@ export function auth(db, readBody, json, error) {
 
   async function handle(req, res, pathname) {
     if (req.method === 'GET' && pathname === '/api/auth') {
-      return json(res, { setup: !sso && !owner.get(), authenticated: signedIn(req), authentik: Boolean(sso), storageAdmin: process.env.FOLIO_ADMIN_STORAGE === '1' && isAdmin(req) });
+      return json(res, { setup: !sso && !owner.get(), authenticated: signedIn(req), authentik: Boolean(sso), sourcesAdmin: isAdmin(req), storageAdmin: process.env.FOLIO_ADMIN_STORAGE === '1' && isAdmin(req) });
     }
     if (sso && (pathname === '/api/auth/authentik' || pathname === '/api/auth/authentik/callback')) {
       return await sso.handle(req, res, pathname, startSession);

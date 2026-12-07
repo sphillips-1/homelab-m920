@@ -14,6 +14,7 @@
       <a href="#discover">Discover</a>
       <a href="#library">Library</a>
       <a href="#requests">Requests <span id="count"></span></a>
+      <a id="sources-link" href="#sources" hidden>Sources</a>
       <a id="admin-link" href="#admin" hidden>Admin</a>
     </nav>
     <button id="manual" class="outline" type="button" hidden>＋ Add title</button>
@@ -59,6 +60,15 @@
         </div>
       </form>
       <p id="admin-status" role="status"></p>
+    </section>
+    <section class="collection" id="sources" aria-labelledby="sources-heading" hidden>
+      <div class="section-head">
+        <h2 id="sources-heading">Sources</h2>
+        <button id="add-source" type="button">Add source</button>
+      </div>
+      <p>Connect Torznab feeds to find ebook and audiobook releases for your requests.</p>
+      <p id="sources-status" role="status"></p>
+      <ul id="source-list"></ul>
     </section>
     <section class="collection" id="catalog" aria-labelledby="heading">
       <div class="section-head">
@@ -112,7 +122,3 @@
   <footer class="shell">Folio <span>·</span> Books and audiobooks</footer>
 </body>
 </html>
-
-
-
-

@@ -97,3 +97,7 @@ dialog::backdrop { background: #000a; }
 #storage-form label { display: flex; align-items: baseline; gap: 8px; }
 #storage-form .storage-path { display: grid; }
 #storage-form p { margin: -6px 0 0; }
+#source-list { list-style: none; padding: 0; }
+#source-list li { border-bottom: 1px solid var(--edge); padding: 16px 0; }
+#source-list li p { margin: 4px 0; }
+#fields .source-checkbox { display: flex; flex-direction: row-reverse; justify-content: flex-end; gap: 8px; }
