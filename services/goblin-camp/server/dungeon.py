@@ -56,6 +56,19 @@ def progress(db):
     return unlocked, defeated
 
 
+def player_defeats(db, adventurer, after_serial):
+    return {
+        row[0] for row in db.execute("""
+            SELECT expeditions.destination_id
+            FROM expedition_rewards
+            JOIN expeditions ON expeditions.id = expedition_rewards.expedition_id
+            WHERE expedition_rewards.adventurer_id = ? AND expedition_rewards.serial > ?
+              AND json_extract(expeditions.plan, '$.dungeon_floor') IS NOT NULL
+              AND json_extract(expeditions.state, '$.boss_won') = 1
+        """, (adventurer, after_serial))
+    }
+
+
 def plan(db, destination, rng, now, journey_plan):
     floor, boss = BOSSES[destination]
     number = floor["number"]

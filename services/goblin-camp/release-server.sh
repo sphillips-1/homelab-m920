@@ -73,20 +73,62 @@ cp -a "$release/web/camp.js" "$release/web/index.html" "$staged_module/web/"
 backup_db "$stage/staging.sqlite3"
 
 PYTHONPATH="$staged_server" SDL_VIDEODRIVER=dummy "$python" -B - "$stage/staging.sqlite3" <<'PY'
+import json
 from pathlib import Path
 import sys
+from time import time_ns
+from types import SimpleNamespace
 
 import pygame
+from cyd_world.adventures import AdventureStore
 from cyd_world.api import create_app
+from cyd_world.camp_players import CampPlayers
+from cyd_world.clock import WorldClock
+from cyd_world.database import WorldDatabase
 from cyd_world import dungeon, dungeon_display
 
-app = create_app(Path(sys.argv[1]), advertise=False, camp_web_hosts=("localhost",))
+path = Path(sys.argv[1])
+app = create_app(path, advertise=False, camp_web_hosts=("localhost",))
 assert dungeon.LEVEL_CAP == 130 and len(dungeon.BOSSES) == 65
 surface = pygame.Surface((320, 180))
 for floor, boss in dungeon.BOSSES.values():
     dungeon_display.draw_room(surface, floor, boss, "boss", 1.4)
     dungeon_display.draw_boss(surface, boss, 1.4)
 assert any(route.path == "/camp-scene" for route in app.routes)
+
+world = WorldDatabase(path)
+world.initialize()
+stage_time = time_ns()
+clock = WorldClock(probe=lambda: True, epoch_ns=lambda: stage_time)
+adventures = AdventureStore(world, clock)
+camp = CampPlayers(world, adventures)
+camp.initialize()
+roster = camp.snapshot(browser_dungeon=True)
+assert len(roster) == 4
+with world.connection() as db:
+    assert db.execute("""
+        SELECT COUNT(*) FROM camp_players
+        WHERE json_extract(state, '$.save_version') = 3
+          AND json_type(state, '$.boss_reset_serial') = 'integer'
+    """).fetchone()[0] == 4
+    unlocked, _ = dungeon.progress(db)
+    defeats = {
+        p["id"]: dungeon.player_defeats(db, p["id"], p["boss_reset_serial"])
+        for p in (json.loads(row[0]) for row in db.execute("SELECT state FROM camp_players"))
+    }
+for seat, player in enumerate(roster, 1):
+    if "dungeon" not in dict(player["options"]):
+        continue
+    command = SimpleNamespace(seat=seat, revision=player["revision"], action="dungeon")
+    picker = camp.snapshot(command, browser_dungeon=True)[seat - 1]
+    available = {
+        f"floor-{number}" for number, floor in dungeon.FLOORS.items()
+        if number <= unlocked and any(
+            f'dungeon_{boss["id"]}' not in defeats[f"pi-camp-{seat}-novice"] for boss in floor["bosses"]
+        )
+    }
+    assert set(dict(picker["options"])) == available | {"cancel"}
+    assert not any("Locked" in line for line in picker["lines"])
 PY
 
 systemctl --user stop "$unit"

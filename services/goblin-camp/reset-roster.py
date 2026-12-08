@@ -28,7 +28,7 @@ with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True, timeout=1
         "SELECT seat, state FROM camp_players ORDER BY seat"
     )]
     if [seat for seat, _ in players] != [1, 2, 3, 4] or any(
-        player["save_version"] != 2 or player["id"] != f"pi-camp-{seat}-novice"
+        player["save_version"] not in (2, 3) or player["id"] != f"pi-camp-{seat}-novice"
         for seat, player in players
     ):
         raise SystemExit("The upgraded four-slot roster is unavailable")
@@ -42,12 +42,13 @@ with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True, timeout=1
         if target.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise SystemExit("The backup failed its integrity check")
 
+    boss_reset_serial = db.execute("SELECT COALESCE(MAX(serial), 0) FROM expedition_rewards").fetchone()[0]
     for seat, player in players:
         player.update(
             level=1, xp=0, class_id=1, attributes=[5] * 5, equipment={},
             artifacts=[], used_artifacts=[], offers=[], evolution_floors=[],
             evolution_rank=0, foundation=None, activity={"kind": "camp"},
-            revision=player["revision"] + 1,
+            revision=player["revision"] + 1, boss_reset_serial=boss_reset_serial,
         )
         db.execute("UPDATE camp_players SET state = ? WHERE seat = ?", (json.dumps(player), seat))
         db.execute("UPDATE adventurer_appearances SET class_id = 1 WHERE adventurer_id = ?", (player["id"],))

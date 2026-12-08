@@ -2,6 +2,8 @@
 
 import json
 import random
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
@@ -110,7 +112,8 @@ class CampPlayers:
 
     def new_player(self, seat, name):
         return {
-            "save_version": 2, "evolution_floors": [], "evolution_rank": 0, "foundation": None, "id": camp_adventurer_id(seat), "revision": 0,
+            "save_version": 3, "boss_reset_serial": 0, "evolution_floors": [], "evolution_rank": 0,
+            "foundation": None, "id": camp_adventurer_id(seat), "revision": 0,
             "name": name, "personality": self.rng.choice(PERSONALITIES),
             "palette": self.rng.randrange(8), "variant": "ant" if seat % 2 else "cat",
             "level": 1, "xp": 0, "attributes": [5] * 5, "class_id": 1,
@@ -193,7 +196,7 @@ class CampPlayers:
                             "foundation": foundation or discipline})
         return options
 
-    def migrate_player(self, player):
+    def migrate_player(self, db, player):
         if player["save_version"] == 1:
             used = [dungeon.ARTIFACTS[artifact] for artifact in player["used_artifacts"]
                     if artifact in dungeon.ARTIFACTS]
@@ -205,8 +208,26 @@ class CampPlayers:
                           foundation=foundation)
             if player["activity"]["kind"] == "evolution":
                 player["activity"] = {"kind": "details"}
-        elif player["save_version"] != 2:
+        if player["save_version"] == 2:
+            if "boss_reset_serial" not in player:
+                player["boss_reset_serial"] = self.previous_reset_serial(db)
+            player["save_version"] = 3
+        elif player["save_version"] != 3:
             raise RuntimeError("Unsupported camp player save version")
+
+    def previous_reset_serial(self, db):
+        # The first production roster reset predates the per-save reward cutoff.
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'camp_maintenance'").fetchone():
+            return 0
+        operation = db.execute("""
+            SELECT operation FROM camp_maintenance
+            WHERE operation = 'reset-roster-2026-12-08'
+        """).fetchone()
+        if operation is None:
+            return 0
+        backup = self.database.path.resolve().parents[1] / "backups/goblin-camp" / f"{operation[0]}.sqlite3"
+        with closing(sqlite3.connect(backup.as_uri() + "?mode=ro", uri=True)) as snapshot:
+            return snapshot.execute("SELECT COALESCE(MAX(serial), 0) FROM expedition_rewards").fetchone()[0]
 
     def equip_upgrades(self, player, items):
         equipped = player["equipment"]
@@ -276,7 +297,7 @@ class CampPlayers:
                 player["activity"] = {"kind": "result", "label": "Expedition loot", "upgrades": upgrades}
         return player["activity"].get("label", "At camp" if now is not None else "Waiting for world clock")
 
-    def options(self, player, active, now, dungeon_progress):
+    def options(self, player, active, now, dungeon_progress, defeated):
         kind = player["activity"]["kind"]
         if kind == "result":
             artifacts = player["activity"].get("artifacts", [])
@@ -295,7 +316,7 @@ class CampPlayers:
             actions.insert(0, ("preview", "Train"))
             if active is None:
                 actions.insert(1, ("dungeon" if dungeon_progress is not None else "start", "Expedition"))
-            elif active["joinable"]:
+            elif active["joinable"] and active["destination_id"] not in defeated:
                 actions.insert(1, (f'join-{active["id"]}', "Join party"))
         return actions
 
@@ -344,6 +365,7 @@ class CampPlayers:
                 "name": player["name"],
                 "camp_effects": camp_classes.expedition_effects(player, attributes, bonuses),
                 "equipment_rarity": self.equipment_rarity,
+                "boss_reset_serial": player["boss_reset_serial"],
                 "eligible_artifacts": [edge["artifact"] for edge in self.rpg["evolutions"]
                                        if edge["from"] == player["class_id"]
                                        and edge["artifact"] not in player["artifacts"]],
@@ -368,23 +390,27 @@ class CampPlayers:
             else:
                 player["activity"] = {"kind": "expedition", "id": result["adventure"]["id"]}
 
-    def view(self, seat, player, active, now, label, dungeon_progress):
-        options = self.options(player, active, now, dungeon_progress)
+    def view(self, seat, player, active, now, label, dungeon_progress, defeated):
+        options = self.options(player, active, now, dungeon_progress, defeated)
         lines = [label]
         if player["activity"]["kind"] == "dungeon":
             options = [("cancel", "Back")]
             if dungeon_progress is not None:
-                unlocked, defeated = dungeon_progress
+                unlocked, _ = dungeon_progress
                 number = player["activity"].get("floor")
                 if number is None:
                     lines = ["Choose a dungeon floor"]
                     for floor in dungeon.FLOORS.values():
                         number = floor["number"]
+                        if number > unlocked or all(
+                            f'dungeon_{boss["id"]}' in defeated for boss in floor["bosses"]
+                        ):
+                            continue
                         title = f'Floor {number} · {floor["name"]}'
-                        if number <= unlocked and now is not None and active is None:
+                        if now is not None and active is None:
                             options.append((f"floor-{number}", title))
-                        elif number > unlocked:
-                            lines.append(f"{title} · Locked")
+                    if len(options) == 1 and now is not None and active is None:
+                        lines = ["No floors with remaining bosses"]
                 else:
                     floor = dungeon.FLOORS[number]
                     lines = [f'{floor["name"]} · Levels {10 * number - 9}–{10 * number}']
@@ -393,16 +419,14 @@ class CampPlayers:
                         title = f'{boss["name"]} · {boss["room"]}'
                         if boss["artifact"]:
                             title += f' · {self.artifacts[boss["artifact"]]}'
-                        if boss["id"] in defeated:
-                            title += " · Rematch"
-                        if now is not None and active is None:
+                        if f'dungeon_{boss["id"]}' in defeated:
+                            lines.append(f"{title} · Defeated")
+                        elif now is not None and active is None:
                             options.append((f'fight-{boss["id"]}', title))
                 if active is not None:
                     lines.append("An expedition is already underway")
                 elif now is None:
                     lines.append("Waiting for world clock")
-                if unlocked > max(dungeon.FLOORS):
-                    lines.append(f"Floor {unlocked} unlocked · Opening in a future update")
         elif player["activity"]["kind"] == "details":
             options = [("cancel", "Back"), *(
                 (f'confirm-{edge["artifact"]}', f'{self.artifacts[edge["artifact"]]} → {self.classes[edge["to"]]["name"]}')
@@ -456,9 +480,12 @@ class CampPlayers:
                 seat = row["seat"]
                 player = json.loads(row["state"])
                 original = json.dumps(player)
-                self.migrate_player(player)
+                self.migrate_player(db, player)
                 label = self.settle(db, player, now)
-                view = self.view(seat, player, active, now, label, dungeon_progress)
+                defeated = dungeon.player_defeats(db, player["id"], player["boss_reset_serial"]) if (
+                    browser_dungeon or active and active["destination_id"] in dungeon.BOSSES
+                ) else set()
+                view = self.view(seat, player, active, now, label, dungeon_progress, defeated)
                 if (command and command.seat == seat and command.revision == player["revision"]
                         and json.dumps(player) == original and command.action in dict(view["options"])):
                     self.perform(db, seat, player, command.action, now)
@@ -469,5 +496,6 @@ class CampPlayers:
                 if json.dumps(player) != original:
                     player["revision"] += 1
                     db.execute("UPDATE camp_players SET state = ? WHERE seat = ?", (json.dumps(player), seat))
-                players.append((seat, player, label))
-            return [self.view(seat, player, active, now, label, dungeon_progress) for seat, player, label in players]
+                players.append((seat, player, label, defeated))
+            return [self.view(seat, player, active, now, label, dungeon_progress, defeated)
+                    for seat, player, label, defeated in players]

@@ -399,6 +399,8 @@ class AdventureStore:
             unlocked, _ = dungeon.progress(db)
             if floor["number"] > unlocked:
                 return self._reject_start(db, receipt_key, "The boss is unavailable")
+            if destination in dungeon.player_defeats(db, adventurer, request.get("boss_reset_serial", 0)):
+                return self._reject_start(db, receipt_key, "This goblin has defeated the boss")
         elif camp_dungeon or destination != self.content.destination or not db.execute(
             "SELECT 1 FROM discovered_destinations WHERE destination_id = ?", (destination,)
         ).fetchone():
@@ -476,6 +478,10 @@ class AdventureStore:
         active = self._advance(db, row, now)
         if not active["joinable"]:
             return self._reject_join(db, receipt_key, "The boss result has been decided", active)
+        if row["destination_id"] in dungeon.BOSSES and row["destination_id"] in dungeon.player_defeats(
+            db, adventurer, request.get("boss_reset_serial", 0)
+        ):
+            return self._reject_join(db, receipt_key, "This goblin has defeated the boss", active)
         if db.execute(
             "SELECT 1 FROM expedition_members WHERE expedition_id = ? AND adventurer_id = ?",
             (expedition_id, adventurer),
