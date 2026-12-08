@@ -8,6 +8,9 @@ loader="$server/cyd_world/camp_sprite_trial.py"
 pack="$app/sprite-pack/KayKit"
 python="$server/.venv/bin/python"
 unit=goblin-village.user.service
+# The runner service does not inherit an interactive login session.
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 upstream=http://172.18.0.1:8000
 
 world_id() {
