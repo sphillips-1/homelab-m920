@@ -258,7 +258,8 @@ async function linkCompleted(res, title, hash, complete, files) {
   const selected = files === undefined ? available : files;
   if (!Array.isArray(selected) || !selected.length || selected.length > 1000 ||
       !selected.every(file => available.includes(file))) throw error(400, 'Select files from this completed download.');
-  const updated = storeFiles.get(JSON.stringify(available.filter(file => selected.includes(file))), title.id);
+  const imported = await acquisitions.importFiles(title, available.filter(file => selected.includes(file)));
+  const updated = storeFiles.get(JSON.stringify(imported), title.id);
   if (!updated) throw error(404, 'Title unavailable.');
   if (!title.files.length) delivery.emit('import', title);
   acquisitions.update(title.id, 'imported');
