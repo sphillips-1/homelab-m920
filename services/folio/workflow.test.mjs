@@ -57,6 +57,8 @@ test('approved audio and ebook requests reach their media routes while manual ac
   const ebookHash = 'e'.repeat(40);
   const magnet = hash => 'magnet:?xt=urn:btih:' + hash;
   const added = [];
+  const removed = [];
+  let cleanupAttempts = 0;
   const ready = new Set();
   let searched = 0;
   globalThis.fetch = async (input, options) => {
@@ -76,7 +78,16 @@ test('approved audio and ebook requests reach their media routes while manual ac
       return new Response('Ok.');
     }
     const hash = url.searchParams.get('hashes') ?? url.searchParams.get('hash');
-    if (url.pathname.endsWith('/info')) return Response.json(added.includes(hash) ? [{
+    if (url.pathname.endsWith('/delete')) {
+      const id = options.body.get('hashes');
+      assert.equal(options.body.get('deleteFiles'), 'true');
+      assert.equal(id, autoHash);
+      if (++cleanupAttempts === 1) return new Response(null, { status: 503 });
+      await rm(join(data, 'media', '.downloads', id), { recursive: true });
+      removed.push(id);
+      return new Response('Ok.');
+    }
+    if (url.pathname.endsWith('/info')) return Response.json(added.includes(hash) && !removed.includes(hash) ? [{
       hash, progress: +ready.has(hash), amount_left: +!ready.has(hash),
       state: ready.has(hash) ? 'uploading' : 'downloading', save_path: '/downloads/' + hash
     }] : []);
@@ -132,7 +143,7 @@ test('approved audio and ebook requests reach their media routes while manual ac
   assert.equal(pending.request_status, 'pending');
   assert.equal((await send('titles/' + pending.id + '/decision', { action: 'approved' }, 'POST', user)).status, 403);
   assert.equal((await send('titles/' + pending.id + '/download', { magnet: magnet(autoHash) }, 'POST', user)).status, 403);
-  const settings = { enabled: true, retryMinutes: 1, audioRoot: '', ebookRoot: '' };
+  const settings = { enabled: true, retryMinutes: 1, audioRoot: 'audiobookshelf', ebookRoot: '', stopSeedingAudio: true };
   assert.equal((await send('admin/automation', settings, 'PUT')).status, 200);
   await send('titles/' + pending.id + '/retry', {});
   assert.equal(searched, 0);
@@ -157,6 +168,14 @@ test('approved audio and ebook requests reach their media routes while manual ac
   await complete(autoHash, 'Moon Book.wav', wave());
   await until(async () => (await send('titles/' + pending.id + '/retry', {})).status === 202);
   await until(async () => (await call('titles')).value.find(title => title.id === pending.id).files.length);
+  await until(async () => (await send('titles/' + pending.id + '/retry', {})).status === 202);
+  await until(async () => (await call('titles')).value.find(title => title.id === pending.id).acquisition.detail.includes('cleanup pending'));
+  assert.deepEqual(removed, []);
+  await until(async () => (await send('titles/' + pending.id + '/retry', {})).status === 202);
+  await until(() => removed.length === 1);
+  const item = (await call('titles')).value.find(title => title.id === pending.id);
+  assert.match(item.files[0], /^audiobookshelf[/]/);
+  assert.equal(item.hasDownload, false);
   const played = await call('titles/' + pending.id + '/files/0', { cookie: user, range: 'bytes=0-3' });
   assert.equal(played.status, 206);
   assert.equal(played.headers['content-type'], 'audio/wav');

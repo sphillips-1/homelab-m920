@@ -297,6 +297,8 @@ export function downloadClients(db, qbit, mediaRoot) {
     isDownloadRoot: name => roots.has(name),
     get enabled() { return [...clients.values()].some(client => client.enabled); },
     route, bind, canRearm,
+    canRemoveCompleted: hash => (stored.get(hash)?.client ?? 'qbittorrent') === 'qbittorrent' && qbit.enabled,
+    removeCompleted: hash => qbit.removeCompleted(hash),
     async rearm(hash) {
       const client = selection(hash);
       const job = await handle(client, () => client.api.status(marker(hash)));

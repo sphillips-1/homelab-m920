@@ -88,6 +88,12 @@ In **Requests**, choose **Search sources** on a title and select a release. With
 
 Folio persists the selected release and download assignment before sending it. Run one Folio server process per database. Keep the assigned client configured and keep its queue and history until the import finishes. If a Usenet submission is unresolved, inspect the assigned client for its `folio-<release hash>` job. Restore that job in the client if possible. If you confirm it never arrived, use **Resubmit missing NZB**. Folio checks the queue and history before reissuing the same release.
 
+### Import audiobooks without seeding
+
+In **Admin → Automation settings**, keep the default **Audiobook import root** of `audiobooks` on m920 and enable **Remove completed qBittorrent audiobook downloads after import**. The m920 Compose configuration mounts Audiobookshelf’s `Books/Folio` library subfolder at that location. For a custom deployment, mount a writable directory under Folio’s media root that Audiobookshelf also scans.
+
+Folio saves the organized files and updates its library entry before asking qBittorrent to remove the finished job and original download data. Cleanup retries independently after errors or restarts. This option applies to future audiobook imports, including files selected in **Download status**. Folio retains the original data if the torrent contains additional files requiring review or if the client lacks automatic cleanup. Audiobookshelf can discover the new folders using its watcher or with the optional scan endpoint.
+
 ## Download clients
 
 qBittorrent uses the existing `FOLIO_QBIT_*` settings and `/downloads` → `/data/media/.downloads` mapping. Configure additional clients with the server-only JSON array `FOLIO_DOWNLOAD_CLIENTS`. Folio uses the first matching configured client by protocol and format, with qBittorrent as the default torrent route. Use **Admin → Acquisition** to test each configured client. Keep the client IDs stable so existing jobs remain assigned.

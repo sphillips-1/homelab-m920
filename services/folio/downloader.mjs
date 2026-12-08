@@ -97,6 +97,15 @@ export const downloader = {
     const records = await request('torrents/info?hashes=' + hash, undefined, true);
     return records.find(item => item.hash.toLowerCase() === hash);
   },
+  async removeCompleted(hash) {
+    const torrent = await this.info(hash);
+    if (!torrent) return;
+    if (torrent.progress !== 1 || torrent.amount_left !== 0 || torrent.save_path?.replace(/\/$/, '') !== '/downloads/' + hash) {
+      throw Object.assign(new Error('Cleanup requires a completed qBittorrent download in the dedicated Folio folder.'), { status: 409 });
+    }
+    await request('torrents/delete', new URLSearchParams({ hashes: hash, deleteFiles: 'true' }));
+    if (await this.info(hash)) throw Object.assign(new Error('qBittorrent has not confirmed removal. Folio will retry.'), { status: 502 });
+  },
   files(hash) {
     return request('torrents/files?hash=' + hash, undefined, true);
   }

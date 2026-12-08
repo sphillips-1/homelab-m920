@@ -258,8 +258,12 @@ async function linkCompleted(res, title, hash, complete, files) {
   const selected = files === undefined ? available : files;
   if (!Array.isArray(selected) || !selected.length || selected.length > 1000 ||
       !selected.every(file => available.includes(file))) throw error(400, 'Select files from this completed download.');
-  const imported = await acquisitions.importFiles(title, available.filter(file => selected.includes(file)));
-  const updated = storeFiles.get(JSON.stringify(imported), title.id);
+  const chosen = available.filter(file => selected.includes(file));
+  if (title.format === 'audio' && acquisitions.settings().stopSeedingAudio && !title.files.length) {
+    const imported = await acquisitions.importCompleted(title, hash, chosen);
+    return json(res, unpack(imported));
+  }
+  const updated = storeFiles.get(JSON.stringify(await acquisitions.importFiles(title, chosen)), title.id);
   if (!updated) throw error(404, 'Title unavailable.');
   if (!title.files.length) delivery.emit('import', title);
   acquisitions.update(title.id, 'imported');
@@ -441,7 +445,9 @@ export async function handleRequest(req, res) {
     }
     if (pathname.endsWith('/retry') && method === 'POST') {
       const { confirmNotQueued } = await body(req);
-      if (!acquisitions.settings().enabled) throw error(409, 'Enable automatic acquisition before retrying.');
+      if (!acquisitions.settings().enabled && acquisitions.status(title.id)?.state !== 'cleanup') {
+        throw error(409, 'Enable automatic acquisition before retrying.');
+      }
       if (confirmNotQueued === true) await acquisitions.rearm(title.id);
       acquisitions.retry(title.id);
       runAcquisitions();

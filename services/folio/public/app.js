@@ -405,10 +405,11 @@ function rowFor(item) {
   const actions = make('div', null, 'actions');
   const approved = item.request_status === 'approved';
   if (!approved) info.append(make('p', item.request_status === 'denied' ? 'Denied' : 'Awaiting approval'));
-  if (approved && !item.files.length && item.acquisition) {
+  if (approved && item.acquisition && (!item.files.length || item.acquisition.state === 'cleanup' || item.acquisition.detail)) {
     const job = item.acquisition;
     info.append(make('p', [job.state, job.detail].filter(Boolean).join(' · ')));
-    if (item.canManage && item.automationEnabled && ['wanted', 'review', 'downloading', 'submitting'].includes(job.state)) {
+    if (item.canManage && (job.state === 'cleanup' ||
+        (item.automationEnabled && ['wanted', 'review', 'downloading', 'submitting'].includes(job.state)))) {
       actions.append(button('Retry automation', () => showEditor(item.title, [], 'Retry automation',
         () => api('titles/' + item.id + '/retry', 'POST', {})), 'outline'));
       if (job.canRearm) actions.append(button('Resubmit missing NZB', () => showEditor(item.title,
@@ -692,7 +693,8 @@ async function loadAcquisitionSettings() {
   const actions = make('div', null, 'actions');
   actions.append(button('Automation settings', () => editSettings('admin/automation', 'Automation', [
     ['enabled', 'Enable automatic acquisition', 'checkbox'], ['retryMinutes', 'Retry interval in minutes', 'number'],
-    ['ebookRoot', 'Ebook import root relative to media', 'text'], ['audioRoot', 'Audiobook import root relative to media', 'text']
+    ['ebookRoot', 'Ebook import root relative to media', 'text'], ['audioRoot', 'Audiobook import root (use audiobooks for the shared m920 folder)', 'text'],
+    ['stopSeedingAudio', 'Remove completed qBittorrent audiobook downloads after import', 'checkbox']
   ], status), 'outline'));
   for (const [format, label] of Object.entries(formats)) {
     actions.append(button(label + ' profile', () => editSettings('admin/profiles/' + format, label + ' profile', [

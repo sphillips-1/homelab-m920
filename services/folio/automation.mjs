@@ -64,12 +64,13 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
   const getStatus = db.prepare('SELECT state,detail,next_at,hash,torrent IS NOT NULL AS has_payload FROM acquisition_jobs WHERE title_id=?');
   const getTitle = db.prepare('SELECT * FROM titles WHERE id=?');
   const ownHash = db.prepare('SELECT title_id FROM downloads WHERE hash=?');
+  const acquiredHash = db.prepare('SELECT title_id FROM acquisition_jobs WHERE hash=?');
   const reserve = db.prepare('INSERT OR IGNORE INTO downloads VALUES (?,?)');
   const current = new Set();
   let running = false;
   function settings() {
     const saved = JSON.parse(db.prepare('SELECT settings FROM automation_settings WHERE id=1').get()?.settings ?? '{}');
-    return { enabled: false, retryMinutes: 60, ebookRoot: '', ...saved,
+    return { enabled: false, retryMinutes: 60, ebookRoot: '', stopSeedingAudio: false, ...saved,
       audioRoot: saved.audioRoot || env.FOLIO_ABS_IMPORT_ROOT || '' };
   }
 
@@ -77,11 +78,20 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
     return organize(title, files, config[title.format + 'Root'], mediaRoot, mediaPath, error);
   }
 
-  function save({ enabled, retryMinutes, ebookRoot, audioRoot }) {
+  function save({ enabled, retryMinutes, ebookRoot, audioRoot, stopSeedingAudio = false }) {
     if (typeof enabled !== 'boolean' || !Number.isInteger(retryMinutes) || retryMinutes < 1 || retryMinutes > 10080 ||
         ![ebookRoot, audioRoot].every(root => root === '' || (typeof root === 'string' && root.length <= 200 &&
           safeParts(root) && !root.startsWith('.')))) throw error(400, 'Use relative media roots and a retry interval from 1 to 10080 minutes.');
-    const saved = { enabled, retryMinutes, ebookRoot, audioRoot };
+    if (typeof stopSeedingAudio !== 'boolean' || (stopSeedingAudio && !audioRoot)) {
+      throw error(400, 'Choose an organized audiobook import root before enabling download removal.');
+    }
+    for (const root of [ebookRoot, audioRoot]) {
+      const parts = root.split('/');
+      if (parts.some((_, index) => downloader.isDownloadRoot?.(parts.slice(0, index + 1).join('/')))) {
+        throw error(400, 'Choose an import root outside the downloader folders.');
+      }
+    }
+    const saved = { enabled, retryMinutes, ebookRoot, audioRoot, stopSeedingAudio };
     db.prepare('INSERT OR REPLACE INTO automation_settings VALUES (1,?)').run(JSON.stringify(saved));
     return saved;
   }
@@ -140,16 +150,58 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
       }
     }
     if (getTitle.get(title.id)?.files !== '[]') return;
+    await importCompleted(title, job.hash, files, config, entries);
+  }
+
+  async function importCompleted(title, hash, files, config = settings(), entries) {
+    const root = config[title.format + 'Root'];
+    const wantsRemoval = title.format === 'audio' && config.stopSeedingAudio;
+    const supportedClient = wantsRemoval && downloader.canRemoveCompleted?.(hash);
+    if (supportedClient && !root) throw error(409, 'Configure an organized audiobook import root first.');
+    const prefix = '.downloads/' + hash + '/';
+    const contents = supportedClient ? (entries ?? await downloader.files(hash)) : [];
+    const canRemove = supportedClient && contents.length && contents.every(entry =>
+      safeParts(entry.name) && !entry.path && (files.includes(prefix + entry.name) ||
+        /\.(?:nfo|txt|jpe?g|png)$/i.test(entry.name)));
+    const detail = wantsRemoval && !canRemove ? (supportedClient ?
+      'Original download retained because additional files were not imported.' :
+      'Automatic cleanup is available only for Folio-managed qBittorrent downloads.') : '';
     const imported = await importFiles(title, files, config);
     db.exec('BEGIN IMMEDIATE');
     try {
-      const saved = db.prepare("UPDATE titles SET files=? WHERE id=? AND files='[]'").run(JSON.stringify(imported), title.id);
-      update(title.id, 'imported');
-      if (saved.changes) emit('import', title);
+      const saved = db.prepare("UPDATE titles SET files=? WHERE id=? AND files='[]' RETURNING *").get(JSON.stringify(imported), title.id);
+      if (!saved) throw error(409, 'This title already has linked files.');
+      db.prepare(`INSERT INTO acquisition_jobs(title_id,state,hash,detail) VALUES (?,?,?,?)
+        ON CONFLICT(title_id) DO UPDATE SET state=excluded.state,hash=excluded.hash,detail=excluded.detail,next_at=0,magnet=NULL,torrent=NULL`)
+        .run(title.id, canRemove ? 'cleanup' : 'imported', hash, detail);
+      emit('import', title);
       db.exec('COMMIT');
+      return saved;
     } catch (problem) {
       db.exec('ROLLBACK');
       throw problem;
+    }
+  }
+
+  async function cleanup(title) {
+    const job = getJob.get(title.id);
+    try {
+      const files = JSON.parse(title.files);
+      if (!files.length || !downloader.canRemoveCompleted(job.hash)) throw error(409, 'The assigned qBittorrent client is unavailable.');
+      for (const file of files) {
+        if (!safeParts(file) || file.startsWith('.downloads/') ||
+            relative(resolve(mediaRoot, file), await mediaPath(file))) {
+          throw error(409, 'Folio could not verify the organized audiobook paths.');
+        }
+      }
+      await downloader.removeCompleted(job.hash);
+      db.prepare('DELETE FROM downloads WHERE title_id=? AND hash=?').run(title.id, job.hash);
+      update(title.id, 'imported', 'Download removed from qBittorrent.');
+    } catch (problem) {
+      const detail = 'Audiobook imported. Download cleanup pending. ' +
+        (problem.status ? problem.message : 'Check qBittorrent and the organized library mount.');
+      update(title.id, 'cleanup', detail, 60000);
+      if (detail !== job.detail) emit('failure', title, detail);
     }
   }
 
@@ -180,6 +232,12 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
       if (!settings().enabled || getTitle.get(title.id)?.files !== '[]') return;
       db.exec('BEGIN IMMEDIATE');
       try {
+        const previous = acquiredHash.get(release.hash);
+        if (previous && previous.title_id !== title.id) {
+          failure = 'Matching release is already assigned to another request.';
+          db.exec('ROLLBACK');
+          continue;
+        }
         reserve.run(title.id, release.hash);
         if (ownHash.get(release.hash)?.title_id !== title.id) {
           failure = 'Matching release is already assigned to another request.';
@@ -227,9 +285,14 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
 
   async function tick() {
     const config = settings();
-    if (!config.enabled || running) return;
+    if (running) return;
     running = true;
     try {
+      const pendingCleanup = db.prepare("SELECT titles.* FROM titles JOIN acquisition_jobs ON title_id=titles.id WHERE state='cleanup' AND next_at<=? ORDER BY next_at LIMIT 25").all(Date.now());
+      for (const title of pendingCleanup) {
+        if (!current.has(title.id)) await exclusive(title.id, () => cleanup(title));
+      }
+      if (!config.enabled) return;
       db.exec("INSERT OR IGNORE INTO acquisition_jobs(title_id,state) SELECT id,'wanted' FROM titles WHERE files='[]' AND request_status='approved'");
       const titles = db.prepare("SELECT titles.* FROM titles JOIN acquisition_jobs ON title_id=titles.id WHERE files='[]' AND request_status='approved' AND state IN ('wanted','submitting','downloading') AND next_at<=? ORDER BY next_at,titles.id LIMIT 25").all(Date.now());
       for (const title of titles) {
@@ -241,7 +304,7 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
 
   function retry(id) {
     if (current.has(id)) throw error(409, 'This request is being processed.');
-    db.prepare("UPDATE acquisition_jobs SET state=CASE WHEN hash IS NULL THEN 'wanted' WHEN state='review' THEN 'downloading' ELSE state END, next_at=0 WHERE title_id=? AND state IN ('wanted','review','submitting','downloading')").run(id);
+    db.prepare("UPDATE acquisition_jobs SET state=CASE WHEN hash IS NULL THEN 'wanted' WHEN state='review' THEN 'downloading' ELSE state END, next_at=0 WHERE title_id=? AND state IN ('wanted','review','submitting','downloading','cleanup')").run(id);
   }
 
   async function exclusive(id, work) {
@@ -261,7 +324,7 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
     });
   }
 
-  return { settings, save, importFiles, tick, retry, rearm, exclusive, remember, update, busy: id => current.has(id),
+  return { settings, save, importFiles, tick, retry, rearm, exclusive, remember, update, importCompleted, busy: id => current.has(id),
     status: id => {
       const job = getStatus.get(id);
       if (!job) return undefined;
