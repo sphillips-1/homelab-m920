@@ -72,7 +72,9 @@ FOLIO_QBIT_PASSWORD=$(docker run --rm --network none --user 0:0 \
   node:24-alpine sh -ec '
     umask 077
     mkdir -p /appdata/folio /appdata/folio-qbittorrent /appdata/folio-deploy /media/folio/library/.downloads /media/folio/library/holyarrs-audiobooks /media/folio/downloads
-    chown 1000:1000 /appdata/folio /media/folio/library /media/folio/downloads
+    mkdir -p /media/audiobooks/Books/Folio /media/folio/library/audiobooks
+    chmod 0755 /media/audiobooks/Books/Folio
+    chown 1000:1000 /media/audiobooks/Books/Folio /appdata/folio /media/folio/library /media/folio/downloads
     chmod 0750 /media/folio
     chown 1000:1000 /media/folio
     chmod 0750 /appdata/folio-qbittorrent
@@ -107,6 +109,13 @@ docker run --rm --network none --user 0:0 \
     fi
   '
 "${compose[@]}" up --build --detach --wait --wait-timeout 90
+folio_import_dir=$("${compose[@]}" exec -T folio sh -ec 'test -w /data/media/audiobooks; stat -c "%d:%i" /data/media/audiobooks')
+abs_import_dir=$(docker exec audiobookshelf stat -c '%d:%i' /audiobooks/Books/Folio)
+if [[ "$folio_import_dir" != "$abs_import_dir" ]]; then
+  echo "Folio and Audiobookshelf see different audiobook import directories." >&2
+  exit 1
+fi
+echo "Folio and Audiobookshelf share the Folio audiobook import directory."
 if [[ ${FOLIO_HOLYARRS_MEDIA:-true} == true ]]; then
   container=$("${compose[@]}" ps -q folio)
   docker inspect --format '{{json .Mounts}}' "$container" |

@@ -1,6 +1,7 @@
 services:
   folio:
     environment:
+      FOLIO_ABS_IMPORT_ROOT: audiobooks
       FOLIO_ADMIN_STORAGE: "1"
       FOLIO_AUTHENTIK_ADMIN_SCOPE: folio_admin
       FOLIO_HOLYARRS_MEDIA: ${FOLIO_HOLYARRS_MEDIA:-true}
@@ -23,6 +24,11 @@ services:
       - type: bind
         source: /srv/homelab/media/folio/library
         target: /data/media
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/homelab/media/audiobooks/Books/Folio
+        target: /data/media/audiobooks
         bind:
           create_host_path: false
       - type: bind

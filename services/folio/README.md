@@ -111,6 +111,8 @@ Open **Follows** to track an Open Library author by name or a Hardcover series. 
 
 ## Notifications and Audiobookshelf
 
+On m920, completed audiobook downloads use `audiobooks` as the import root unless an admin sets another root. Folio mounts `/srv/homelab/media/audiobooks/Books/Folio` at `/data/media/audiobooks`, and Audiobookshelf sees that directory at `/audiobooks/Books/Folio` in its existing library. This applies to automatic imports and **Link completed files**. Run an Audiobookshelf library scan if automatic scanning is disabled. Previously linked downloads stay at their saved paths.
+
 Set `FOLIO_NOTIFICATIONS` to a server-only JSON array. Give each destination a stable ID, URL, kind (`webhook`, `discord`, or `slack`), and events (`approval`, `grab`, `import`, or `failure`). A generic webhook receives a JSON event with the title, format, timestamp and optional failure detail. Discord and Slack format that same event for their channels. Generic webhook receivers can deduplicate retries using `X-Folio-Event-Id`.
 
 ```json
