@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goblin Camp · Goblin Village</title>
+  <link rel="stylesheet" href="/camp-web/camp.css">
+  <script type="module" src="/camp-web/camp.js?v=3"></script>
+</head>
+<body>
+  <header>
+    <h1>Goblin Camp</h1>
+    <p id="connection" role="status">Connecting to camp…</p>
+  </header>
+  <main>
+    <section class="field" aria-label="Goblin clearing">
+      <div id="clearing"><canvas id="scene" width="640" height="360" role="img" aria-label="Animated Goblin Camp"></canvas></div>
+    </section>
+    <aside aria-label="Camp controls">
+      <section id="menu" hidden aria-labelledby="player-name">
+        <div class="menu-heading">
+          <h2 id="player-name" tabindex="-1"></h2>
+          <button id="close" aria-label="Close interaction menu">Close</button>
+        </div>
+        <p id="player-class"></p>
+        <ul id="details"></ul>
+        <div id="actions"></div>
+      </section>
+      <section aria-labelledby="roster-title">
+        <h2 id="roster-title">Camp roster</h2>
+        <div id="roster"></div>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

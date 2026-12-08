@@ -40,12 +40,15 @@ assert len(sprites) == 32
 assert all(frame.get_bounding_rect() for strip in sprites.values() for frame in strip)
 renderer = release / "camp_display.py"
 compile(renderer.read_bytes(), str(renderer), "exec")
+roster = release / "camp_players.py"
+compile(roster.read_bytes(), str(roster), "exec")
 assert pygame.image.load(release / "art/dungeon_camp.png").get_size() == (640, 360)
 PY
 
 stage=$(mktemp -d "$app/goblin-camp-release.XXXXXX")
 changed=false
 art_files=(dungeon_camp.png DUNGEON_CAMP_ATTRIBUTION.txt)
+roster_files=(camp_players.py web/camp.js web/index.html)
 rollback() {
     local status=$?
     if [[ "$status" != 0 && "$changed" == true ]]; then
@@ -53,6 +56,9 @@ rollback() {
         echo "Restoring previous Goblin Camp release" >&2
         cp "$stage/previous-loader.py" "$loader"
         cp "$stage/previous-renderer.py" "$renderer"
+        for file in "${roster_files[@]}"; do
+            mv "$stage/previous-roster/$file" "$module/$file"
+        done
         if [[ -d "$stage/previous-pack" ]]; then
             if [[ -d "$pack" ]]; then
                 mv "$pack" "$stage/failed-pack"
@@ -84,6 +90,11 @@ cp "$release_dir/camp_display.py" "$stage/renderer.py"
 cp -R "$release_dir/sprite-pack/KayKit" "$stage/pack"
 cp -R "$release_dir/art" "$stage/art"
 mkdir -p "$art" "$stage/previous-art"
+mkdir -p "$stage/roster/web" "$stage/previous-roster/web"
+for file in "${roster_files[@]}"; do
+    cp "$module/$file" "$stage/previous-roster/$file"
+    cp "$release_dir/$file" "$stage/roster/$file"
+done
 for asset in "${art_files[@]}"; do
     if [[ -f "$art/$asset" ]]; then
         cp "$art/$asset" "$stage/previous-art/$asset"
@@ -99,16 +110,24 @@ for asset in "${art_files[@]}"; do
     mv "$stage/art/$asset" "$art/$asset"
 done
 mv "$stage/renderer.py" "$renderer"
+for file in "${roster_files[@]}"; do
+    mv "$stage/roster/$file" "$module/$file"
+done
 systemctl --user restart "$unit"
 
 for attempt in {1..12}; do
     if systemctl --user is-active --quiet "$unit" && [[ "$(world_id)" == "$expected_world" ]]; then
         cmp "$release_dir/camp_sprite_trial.py" "$loader"
         cmp "$release_dir/camp_display.py" "$renderer"
+        for file in "${roster_files[@]}"; do
+            cmp "$release_dir/$file" "$module/$file"
+        done
         for asset in "${art_files[@]}"; do
             cmp "$release_dir/art/$asset" "$art/$asset"
         done
         diff -qr "$release_dir/sprite-pack/KayKit" "$pack"
+        curl -fsS --max-time 5 "$upstream/api/v1/camp" |
+            "$python" -c 'import json, sys; assert [player["gender"] for player in json.load(sys.stdin)["players"]] == ["boy", "boy", "boy", "girl"]'
         printf 'Release %s verified for world %s\n' "${GITHUB_SHA:-local}" "$expected_world"
         exit 0
     fi
