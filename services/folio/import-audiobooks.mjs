@@ -28,7 +28,7 @@ if (process.argv.includes('--pending')) {
 async function inventory(folder, prefix = '') {
   const files = [];
   for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (entry.name.startsWith('.')) continue;
+    if (entry.name.startsWith('.') || (!prefix && entry.name === 'Folio' && process.env.FOLIO_ABS_IMPORT_ROOT)) continue;
     const key = prefix + entry.name;
     if (entry.isDirectory()) files.push(...await inventory(join(folder, entry.name), key + '/'));
     if (entry.isFile() && mediaTypes[extname(entry.name).toLowerCase()]?.startsWith('audio/')) files.push(key);
@@ -38,7 +38,8 @@ async function inventory(folder, prefix = '') {
 
 function catalogPath(path) {
   if (typeof path !== 'string' || !path.startsWith('/audiobooks/')) return null;
-  return path.slice('/audiobooks/'.length).replace(/^Books\//, '');
+  const relativePath = path.slice('/audiobooks/'.length).replace(/^Books\//, '');
+  return process.env.FOLIO_ABS_IMPORT_ROOT && relativePath.startsWith('Folio/') ? null : relativePath;
 }
 
 function fromFolders(files) {
