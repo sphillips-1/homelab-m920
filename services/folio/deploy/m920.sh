@@ -72,7 +72,9 @@ FOLIO_QBIT_PASSWORD=$(docker run --rm --network none --user 0:0 \
   node:24-alpine sh -ec '
     umask 077
     mkdir -p /appdata/folio /appdata/folio-qbittorrent /appdata/folio-deploy /media/folio/library/.downloads /media/folio/library/holyarrs-audiobooks /media/folio/downloads
-    chown 1000:1000 /appdata/folio /media/folio/library /media/folio/downloads
+    mkdir -p /media/audiobooks/Books/Folio /media/folio/library/audiobooks
+    chmod 0755 /media/audiobooks/Books/Folio
+    chown 1000:1000 /media/audiobooks/Books/Folio /appdata/folio /media/folio/library /media/folio/downloads
     chmod 0750 /media/folio
     chown 1000:1000 /media/folio
     chmod 0750 /appdata/folio-qbittorrent
