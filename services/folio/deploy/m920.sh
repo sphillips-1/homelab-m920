@@ -109,6 +109,13 @@ docker run --rm --network none --user 0:0 \
     fi
   '
 "${compose[@]}" up --build --detach --wait --wait-timeout 90
+folio_import_dir=$("${compose[@]}" exec -T folio sh -ec 'test -w /data/media/audiobooks; stat -c "%d:%i" /data/media/audiobooks')
+abs_import_dir=$(docker exec audiobookshelf stat -c '%d:%i' /audiobooks/Books/Folio)
+if [[ "$folio_import_dir" != "$abs_import_dir" ]]; then
+  echo "Folio and Audiobookshelf see different audiobook import directories." >&2
+  exit 1
+fi
+echo "Folio and Audiobookshelf share the Folio audiobook import directory."
 if [[ ${FOLIO_HOLYARRS_MEDIA:-true} == true ]]; then
   container=$("${compose[@]}" ps -q folio)
   docker inspect --format '{{json .Mounts}}' "$container" |
