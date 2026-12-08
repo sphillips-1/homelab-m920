@@ -16,10 +16,21 @@ jobs:
   release:
     if: github.ref == 'refs/heads/release/goblin-camp'
     runs-on: [self-hosted, linux, x64, m920]
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Install and verify camp art
-        run: bash services/goblin-camp/release.sh
+      - name: Stage, install, and verify the camp server
+        run: bash services/goblin-camp/release-server.sh
+      - name: Back up and reset the four goblins
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[reset-camp-2026-12-08]')
+        run: |
+          app="$HOME/goblin-village"
+          python="$app/server/raspberry-pi/.venv/bin/python"
+          world_id=$(curl -fsS --max-time 5 http://172.18.0.1:8000/api/v1/world |
+            "$python" -c 'import json, sys; print(json.load(sys.stdin)["world_id"])')
+          "$python" services/goblin-camp/reset-roster.py "$app/var/world.sqlite3" \
+            "$app/backups/goblin-camp" "$world_id" reset-roster-2026-12-08
+          curl -fsS --max-time 5 'http://172.18.0.1:8000/api/v1/camp?dungeon=true' |
+            "$python" -c 'import json, sys; p = json.load(sys.stdin)["players"]; assert len(p) == 4 and all(v["level"] == 1 and v["xp"] == 0 and v["class_id"] == 1 and not v["equipment"] for v in p)'

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+release=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+app="$HOME/goblin-village"
+server="$app/server/raspberry-pi"
+module="$server/cyd_world"
+python="$server/.venv/bin/python"
+db="$app/var/world.sqlite3"
+backups="$app/backups/goblin-camp"
+upstream=http://172.18.0.1:8000
+unit=goblin-village.user.service
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+
+world_id() {
+    curl -fsS --max-time 3 "$upstream/api/v1/world" |
+        "$python" -c 'import json, sys; print(json.load(sys.stdin)["world_id"])'
+}
+
+backup_db() {
+    "$python" - "$db" "$1" <<'PY'
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import sys
+
+source, backup = map(Path, sys.argv[1:])
+backup.touch(mode=0o600, exist_ok=False)
+with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db, \
+        closing(sqlite3.connect(backup)) as snapshot:
+    db.backup(snapshot)
+    assert snapshot.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+PY
+}
+
+systemctl --user is-active --quiet "$unit"
+expected_world=$(world_id)
+stage=$(mktemp -d "$app/goblin-camp-stage.XXXXXX")
+staged_server="$stage/server/raspberry-pi"
+staged_module="$staged_server/cyd_world"
+backup="$backups/pre-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.sqlite3"
+stopped=false
+
+finish() {
+    local status=$?
+    if [[ "$status" != 0 && "$stopped" == true ]]; then
+        echo "Restoring the previous Goblin Camp release" >&2
+        systemctl --user stop "$unit"
+        if [[ -d "$stage/previous" ]]; then
+            if [[ -d "$module" ]]; then mv -- "$module" "$stage/failed"; fi
+            mv -- "$stage/previous" "$module"
+            for suffix in '' -wal -shm; do
+                if [[ -e "$db$suffix" ]]; then mv -- "$db$suffix" "$stage/failed-world.sqlite3$suffix"; fi
+            done
+            cp -- "$backup" "$db"
+        fi
+        systemctl --user start "$unit"
+        echo "Failed release diagnostics: $stage" >&2
+    else
+        rm -rf -- "$stage"
+    fi
+    exit "$status"
+}
+trap finish EXIT
+
+mkdir -p "$staged_server" "$backups"
+ln -s "$app/shared" "$stage/shared"
+cp -a "$module" "$staged_module"
+cp -a "$release/server/." "$staged_module/"
+cp -a "$release/web/camp.js" "$release/web/index.html" "$staged_module/web/"
+backup_db "$stage/staging.sqlite3"
+
+PYTHONPATH="$staged_server" SDL_VIDEODRIVER=dummy "$python" -B - "$stage/staging.sqlite3" <<'PY'
+from pathlib import Path
+import sys
+
+import pygame
+from cyd_world.api import create_app
+from cyd_world import dungeon, dungeon_display
+
+app = create_app(Path(sys.argv[1]), advertise=False, camp_web_hosts=("localhost",))
+assert dungeon.LEVEL_CAP == 130 and len(dungeon.BOSSES) == 65
+surface = pygame.Surface((320, 180))
+for floor, boss in dungeon.BOSSES.values():
+    dungeon_display.draw_room(surface, floor, boss, "boss", 1.4)
+    dungeon_display.draw_boss(surface, boss, 1.4)
+assert any(route.path == "/camp-scene" for route in app.routes)
+PY
+
+systemctl --user stop "$unit"
+stopped=true
+backup_db "$backup"
+mv -- "$module" "$stage/previous"
+mv -- "$staged_module" "$module"
+systemctl --user start "$unit"
+
+for attempt in {1..12}; do
+    if systemctl --user is-active --quiet "$unit" && [[ "$(world_id)" == "$expected_world" ]]; then
+        curl -fsS --max-time 5 "$upstream/api/v1/camp?dungeon=true" |
+            "$python" -c 'import json, sys; p = json.load(sys.stdin)["players"]; assert len(p) == 4 and all("evolution_rank" in v for v in p)'
+        curl -fsS --max-time 5 "$upstream/api/v1/time" |
+            "$python" -c 'import json, sys; assert json.load(sys.stdin)["clock_synchronized"]'
+        curl -fsS --max-time 5 "$upstream/camp-web/camp.js" | cmp "$release/web/camp.js" -
+        diff -qr "$release/server/art/dungeon" "$module/art/dungeon"
+        printf 'Release %s verified for world %s\n' "$GITHUB_SHA" "$expected_world"
+        exit 0
+    fi
+    sleep 1
+done
+echo "Goblin Camp did not return with the expected world ID" >&2
+exit 1

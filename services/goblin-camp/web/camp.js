@@ -182,7 +182,7 @@ async function refresh() {
   if (pending) return;
   const version = ++pollVersion;
   try {
-    const camp = await json("/api/v1/camp");
+    const camp = await json("/api/v1/camp?dungeon=true");
     if (version !== pollVersion) return;
     players = camp.players;
     updateConnection(true);
@@ -199,7 +199,7 @@ async function send(action, seat, revision) {
   ++pollVersion;
   render();
   try {
-    const camp = await json("/api/v1/camp", {
+    const camp = await json("/api/v1/camp?dungeon=true", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({seat, action, revision}),

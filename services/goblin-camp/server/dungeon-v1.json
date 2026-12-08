@@ -1,0 +1,206 @@
+{
+  "schema_version": 1,
+  "content_version": 1,
+  "floors": [
+    {
+      "number": 1,
+      "name": "The Bone Pantry",
+      "hub": "Stockroom",
+      "bosses": [
+        {"id":"cratebreaker","name":"Cratebreaker","room":"Loading bay","artifact":1,"gear":"Axe","move":"overhead chop","tint":"#ef9b57","model":"Warrior","landmark":"crate"},
+        {"id":"wickwhistle","name":"Wickwhistle","room":"Candle cupboard","artifact":2,"gear":"Staff","move":"glimmer ring","tint":"#ffd378","model":"Mage","landmark":"candles"},
+        {"id":"barrelfox","name":"Barrelfox","room":"Barrel maze","artifact":3,"gear":"Crossbow","move":"barrel ambush","tint":"#e39d65","model":"Rogue","landmark":"barrels"},
+        {"id":"brineguard","name":"Brineguard","room":"Cold store","artifact":7,"gear":"Shield","move":"shield rush","tint":"#95c6ca","model":"Warrior","landmark":"chest"},
+        {"id":"pepperjack","name":"Pepperjack","room":"Spice loft","artifact":8,"gear":"Pouch","move":"pepper cloud","tint":"#ed7357","model":"Minion","landmark":"shelves"}
+      ]
+    },
+    {
+      "number": 2,
+      "name": "The Flooded Watch",
+      "hub": "Pumping hall",
+      "bosses": [
+        {"id":"lockjaw","name":"Lockjaw","room":"Sluice gate","artifact":4,"gear":"Shield","move":"stone brace","tint":"#a7c3af","model":"Warrior","landmark":"gate"},
+        {"id":"riptide","name":"Riptide","room":"Split bridge","artifact":5,"gear":"Blade","move":"twin arc","tint":"#79c8f3","model":"Warrior","landmark":"bridge"},
+        {"id":"fogglass","name":"Fogglass","room":"Mist gallery","artifact":6,"gear":"Prism","move":"mist doubles","tint":"#c6a4ef","model":"Mage","landmark":"pillars"},
+        {"id":"reedshot","name":"Reedshot","room":"Watch balcony","artifact":9,"gear":"Crossbow","move":"snapping line","tint":"#92da91","model":"Rogue","landmark":"balcony"},
+        {"id":"chainbone","name":"Chainbone","room":"Pump room","artifact":10,"gear":"Chain","move":"chain sweep","tint":"#9ab9c6","model":"Minion","landmark":"grate"}
+      ]
+    },
+    {
+      "number": 3,
+      "name": "The Ember Foundry",
+      "hub": "Forge ring",
+      "bosses": [
+        {"id":"clinker","name":"Clinker","room":"Stamping press","artifact":11,"gear":"Hammer","move":"rune stamp","tint":"#ffd977","model":"Warrior","landmark":"press"},
+        {"id":"cinderwink","name":"Cinderwink","room":"Quench bay","artifact":12,"gear":"Clasp","move":"steam lunge","tint":"#bc9dcb","model":"Rogue","landmark":"barrels"},
+        {"id":"coalwick","name":"Coalwick","room":"Crucible walk","artifact":13,"gear":"Staff","move":"rolling ember","tint":"#ff8755","model":"Mage","landmark":"crucible"},
+        {"id":"rivetjaw","name":"Rivetjaw","room":"Slag chute","artifact":14,"gear":"Gauntlet","move":"rivet sparks","tint":"#e0ad7a","model":"Minion","landmark":"grate"},
+        {"id":"bellowsback","name":"Bellowsback","room":"Bellows platform","artifact":15,"gear":"Bellows","move":"ember cone","tint":"#f2a363","model":"Warrior","landmark":"balcony"}
+      ]
+    }
+  ],
+  "evolutions": [
+    {
+      "artifact_id": 7,
+      "artifact_name": "Brine Buckler",
+      "class_id": 8,
+      "class_name": "Shieldbearer",
+      "from": 1,
+      "level": 5,
+      "growth": [
+        25,
+        10,
+        5,
+        50,
+        10
+      ],
+      "bonuses": {
+        "combat": 2
+      }
+    },
+    {
+      "artifact_id": 8,
+      "artifact_name": "Pepper Pouch",
+      "class_id": 9,
+      "class_name": "Trickster",
+      "from": 1,
+      "level": 5,
+      "growth": [
+        10,
+        35,
+        15,
+        10,
+        30
+      ],
+      "bonuses": {
+        "escape": 3
+      }
+    },
+    {
+      "artifact_id": 9,
+      "artifact_name": "Reedstring Spool",
+      "class_id": 10,
+      "class_name": "Ranger",
+      "from": 4,
+      "level": 15,
+      "growth": [
+        20,
+        40,
+        5,
+        20,
+        15
+      ],
+      "bonuses": {
+        "combat": 4
+      }
+    },
+    {
+      "artifact_id": 10,
+      "artifact_name": "Sluice Chain",
+      "class_id": 11,
+      "class_name": "Warden",
+      "from": 8,
+      "level": 15,
+      "growth": [
+        25,
+        10,
+        10,
+        50,
+        5
+      ],
+      "bonuses": {
+        "combat": 4
+      }
+    },
+    {
+      "artifact_id": 11,
+      "artifact_name": "Forgebrand",
+      "class_id": 12,
+      "class_name": "Rune Knight",
+      "from": 5,
+      "level": 25,
+      "growth": [
+        30,
+        10,
+        30,
+        25,
+        5
+      ],
+      "bonuses": {
+        "boss": 7
+      }
+    },
+    {
+      "artifact_id": 12,
+      "artifact_name": "Ashveil Clasp",
+      "class_id": 13,
+      "class_name": "Assassin",
+      "from": 4,
+      "level": 25,
+      "growth": [
+        20,
+        45,
+        5,
+        10,
+        20
+      ],
+      "bonuses": {
+        "combat": 7
+      }
+    },
+    {
+      "artifact_id": 13,
+      "artifact_name": "Cinder Core",
+      "class_id": 14,
+      "class_name": "Pyromancer",
+      "from": 3,
+      "level": 25,
+      "growth": [
+        5,
+        10,
+        55,
+        15,
+        15
+      ],
+      "bonuses": {
+        "boss": 8
+      }
+    },
+    {
+      "artifact_id": 14,
+      "artifact_name": "Rivet Gauntlet",
+      "class_id": 15,
+      "class_name": "Artificer",
+      "from": 6,
+      "level": 25,
+      "growth": [
+        25,
+        20,
+        35,
+        15,
+        5
+      ],
+      "bonuses": {
+        "combat": 6
+      }
+    },
+    {
+      "artifact_id": 15,
+      "artifact_name": "Wyrm Bellows",
+      "class_id": 16,
+      "class_name": "Dragon Knight",
+      "from": 11,
+      "level": 25,
+      "growth": [
+        40,
+        10,
+        15,
+        30,
+        5
+      ],
+      "bonuses": {
+        "boss": 7
+      }
+    }
+  ]
+}

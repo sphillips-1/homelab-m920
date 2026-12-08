@@ -1,0 +1,40 @@
+{
+  "schema_version": 2,
+  "content_version": 2,
+  "revised_drops": [
+    [1, 16, 3, 17, null],
+    [4, 5, 6, 9, null],
+    [11, 12, 13, null, 15]
+  ],
+  "early_artifacts": [
+    [1, "Iron Crest", "martial", 1],
+    [2, "Glimmer Sigil", "arcane", 1],
+    [3, "Fox Token", "guile", 1],
+    [4, "Oath Stone", "martial", 2],
+    [5, "Twin Rune", "arcane", 2],
+    [6, "Veiled Prism", "guile", 2],
+    [7, "Brine Buckler", "nature", 1],
+    [8, "Pepper Pouch", "guile", 1],
+    [9, "Reedstring Spool", "nature", 2],
+    [10, "Sluice Chain", "martial", 2],
+    [11, "Forgebrand", "martial", 3],
+    [12, "Ashveil Clasp", "guile", 3],
+    [13, "Cinder Core", "arcane", 3],
+    [14, "Rivet Gauntlet", "nature", 3],
+    [15, "Wyrm Bellows", "nature", 3],
+    [16, "Mage Book", "arcane", 1],
+    [17, "Rootbound Seed", "nature", 1]
+  ],
+  "deeper_floors": [
+    [4, "Rootvault", "Root hall", "#94bd65", 1, ["Barkshield", "Amberwick", "Burrowjack", "Rootbound", "Stumpjaw"], ["Stonewood Guard", "Amber Lens", "Burrow Map", "Heartwood Seed"]],
+    [5, "Salt Catacombs", "Salt nave", "#cbc0ab", 2, ["Saltslam", "Echobone", "Lockrattle", "Bonebloom", "Cryptjaw"], ["Salt-Iron Seal", "Echo Tablet", "Grave Keyring", "Bonebloom Spore"]],
+    [6, "Fungal Warrens", "Spore court", "#bd89c0", 3, ["Chitinback", "Caplight", "Veilstalk", "Knotkeeper", "Sporejaw"], ["Chitin Plate", "Lantern Cap", "Veil Spore", "Mycelium Knot"]],
+    [7, "Gilded Ruins", "Gilded court", "#d7b253", 1, ["Goldguard", "Sunmark", "Coinflip", "Orchardveil", "Vaultjaw"], ["Gilded Standard", "Sun Dial", "False Coin", "Orchard Stone"]],
+    [8, "Frost Reservoir", "Ice sluice", "#9dd5ed", 2, ["Rimewall", "Frostglass", "Mirrorstep", "Winterthorn", "Icejaw"], ["Rime Buckler", "Hoarfrost Prism", "Snowglass Mirror", "Winterroot"]],
+    [9, "Forgotten Library", "Reading hall", "#ce937a", 3, ["Claspshield", "Pagefire", "Indexshade", "Folioroot", "Bookjaw"], ["Bronze Book Clasp", "Living Grimoire", "Hollow Index", "Seed Folio"]],
+    [10, "Stormworks", "Turbine hall", "#9a92db", 1, ["Rivetguard", "Coilflare", "Wirestep", "Rainheart", "Stormjaw"], ["Thunder Rivet", "Storm Coil", "Grounding Wire", "Rainheart Bulb"]],
+    [11, "Obsidian Court", "Black vestibule", "#ac81a4", 2, ["Signetguard", "Orbwake", "Whispermask", "Ashroot", "Courtjaw"], ["Obsidian Signet", "Blackglass Orb", "Mask of Whispers", "Ashroot Cutting"]],
+    [12, "Deep Menagerie", "Keeper’s hall", "#bcab79", 3, ["Ivoryguard", "Mooncage", "Whistlestep", "Eggwarden", "Tuskrattle"], ["Ivory Harness", "Moon Cage", "Keeper’s Whistle", "Primeval Egg"]],
+    [13, "The Buried Throne", "Throne approach", "#dd847b", 3, ["Thronebreaker", "Crownscribe", "Nameless Guard", "Root Regent", "The Buried King"], ["Thronebreaker Crest", "Crown Grimoire", "Nameless Seal", "First Root"]]
+  ]
+}

@@ -1,0 +1,10 @@
+Dungeon Camp includes adapted assets by Kay Lousberg (www.kaylousberg.com).
+
+KayKit Dungeon Pack 1.1, Halloween Bits 1.0, RPG Tools Bits 1.0, and
+Resource Bits 1.0 are released under Creative Commons Zero 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The expedition room and boss PNGs are adapted from Kay Lousberg's CC0 packs.
+https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
+https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0
+Bake script: server/raspberry-pi/tools/bake_dungeon_art.py
