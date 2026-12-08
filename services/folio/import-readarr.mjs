@@ -69,6 +69,6 @@ async function importLibrary() {
 }
 
 importLibrary().catch(() => {
-  console.error('Readarr import failed. Check the manifest, mounted paths and Folio database.');
+  console.error('Readarr import failed. Check the manifest, mounted paths and Booksnatch database.');
   process.exitCode = 1;
 });

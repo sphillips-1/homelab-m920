@@ -41,10 +41,10 @@ async function transfer() {
     await chmod(target, 0o600);
   }
   await writeFile(join(resolve(destination), 'folio-backup-complete'), '1\n', { flag: 'wx', mode: 0o600 });
-  console.log(command === 'backup' ? 'Folio backup completed.' : 'Folio database restored to a new directory.');
+  console.log(command === 'backup' ? 'Booksnatch backup completed.' : 'Booksnatch database restored to a new directory.');
 }
 
 transfer().catch(() => {
-  console.error('Folio backup or restore failed. Check the source, destination and access permissions.');
+  console.error('Booksnatch backup or restore failed. Check the source, destination and access permissions.');
   process.exitCode = 1;
 });

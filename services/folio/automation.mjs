@@ -132,7 +132,7 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
     }
     if (torrent.progress !== 1 || torrent.amount_left !== 0) return update(title.id, 'downloading', '', 15000);
     if (torrent.save_path?.replace(/\/$/, '') !== '/downloads/' + job.hash) {
-      return review(title, 'Download completed outside Folio’s expected download directory.');
+      return review(title, 'Download completed outside Booksnatch’s expected download directory.');
     }
     const entries = await downloader.files(job.hash);
     const candidates = new Map(entries.filter(entry => entry.progress === 1 && safeParts(entry.name))
@@ -165,7 +165,7 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
         /\.(?:nfo|txt|jpe?g|png)$/i.test(entry.name)));
     const detail = wantsRemoval && !canRemove ? (supportedClient ?
       'Original download retained because additional files were not imported.' :
-      'Automatic cleanup is available only for Folio-managed qBittorrent downloads.') : '';
+      'Automatic cleanup is available only for Booksnatch-managed qBittorrent downloads.') : '';
     const imported = await importFiles(title, files, config);
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -191,7 +191,7 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
       for (const file of files) {
         if (!safeParts(file) || file.startsWith('.downloads/') ||
             relative(resolve(mediaRoot, file), await mediaPath(file))) {
-          throw error(409, 'Folio could not verify the organized audiobook paths.');
+          throw error(409, 'Booksnatch could not verify the organized audiobook paths.');
         }
       }
       await downloader.removeCompleted(job.hash);
@@ -269,8 +269,8 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
       const importErrors = {
         ENOSPC: 'The organized import destination is out of space.',
         EROFS: 'The organized import destination is read-only.',
-        EACCES: 'Folio cannot read the download or write to the organized import destination.',
-        EPERM: 'Folio lacks permission to organize these files.',
+        EACCES: 'Booksnatch cannot read the download or write to the organized import destination.',
+        EPERM: 'Booksnatch lacks permission to organize these files.',
         ENOENT: 'A download or library directory is no longer mounted.'
       };
       const detail = [404, 409, 502, 503].includes(problem.status) ? problem.message

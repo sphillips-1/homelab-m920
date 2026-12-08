@@ -22,7 +22,7 @@ export function authentik(db, error) {
   const site = new URL(publicUrl);
   if (provider.protocol !== 'https:' || provider.username || provider.password || provider.search || provider.hash ||
       site.protocol !== 'https:' || site.pathname !== '/' || site.search || site.hash || site.username || site.password) {
-    throw new Error('Use an HTTPS authentik issuer and an HTTPS Folio public origin.');
+    throw new Error('Use an HTTPS authentik issuer and an HTTPS Booksnatch public origin.');
   }
   const redirectUri = new URL(callbackPath, site);
   const scope = JSON.stringify([provider.href, clientId, clientSecret, ownerSubject ?? '']);
@@ -57,7 +57,7 @@ export function authentik(db, error) {
   async function handle(req, res, pathname, startSession) {
     if (req.method !== 'GET') throw error(405, 'Method unavailable.');
     if (req.headers.host?.toLowerCase() !== site.host) {
-      throw error(400, 'Open Folio at its configured public address to use authentik.');
+      throw error(400, 'Open Booksnatch at its configured public address to use authentik.');
     }
     const browser = /(?:^|;\s*)__Host-folio_oidc=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie ?? '')?.[1];
     if (pathname === '/api/auth/authentik') {

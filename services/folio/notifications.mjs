@@ -20,7 +20,7 @@ function configuration() {
       seen.add(target.id);
     }
     return targets;
-  } catch { throw new Error('Invalid Folio notification configuration.'); }
+  } catch { throw new Error('Invalid Booksnatch notification configuration.'); }
 }
 
 export function notifications(db, fetchRequest = fetch) {
@@ -54,7 +54,7 @@ export function notifications(db, fetchRequest = fetch) {
         try {
           if (!target) throw new Error();
           const payload = JSON.parse(job.payload);
-          const message = 'Folio · ' + payload.event + ' · ' + payload.title + ' (' + payload.format + ')';
+          const message = 'Booksnatch · ' + payload.event + ' · ' + payload.title + ' (' + payload.format + ')';
           const channel = target.kind === 'discord' ? { content: message, allowed_mentions: { parse: [] } } :
             target.kind === 'slack' ? { text: message.replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char]), mrkdwn: false } : payload;
           const response = await fetchRequest(target.url, { method: 'POST', redirect: 'error',

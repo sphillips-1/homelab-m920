@@ -81,7 +81,7 @@ function showAccount(needsSetup) {
   select('#account').hidden = false;
   select('#account-form').hidden = authentikEnabled;
   select('#authentik-link').hidden = !authentikEnabled;
-  select('#account-heading').textContent = setup ? 'Create your owner account' : 'Sign in to Folio';
+  select('#account-heading').textContent = setup ? 'Create your owner account' : 'Sign in to Booksnatch';
   select('#account-submit').textContent = setup ? 'Create account' : 'Sign in';
   const password = select('#account-form [name=password]');
   password.autocomplete = setup ? 'new-password' : 'current-password';
@@ -184,7 +184,7 @@ async function attach(title) {
   });
   const hint = make('p', options.length
     ? 'Select the files for this title. Audiobook tracks play in filename order.'
-    : 'Place supported files in the Folio media folder, then reopen this dialog.');
+    : 'Place supported files in the Booksnatch media folder, then reopen this dialog.');
   const noMatches = make('p', 'No files match your filter.');
   noMatches.hidden = true;
   filter.addEventListener('input', () => {
@@ -807,7 +807,7 @@ async function loadSources() {
       actions.append(button('Edit', () => editSource(source), 'outline'),
         button('Test connection', event => testConnection('sources/' + source.id + '/test', event.currentTarget, sourcesStatus), 'outline'),
         button('Remove', () => {
-          showEditor('Remove ' + source.name, [make('p', 'Folio will stop searching this feed.')], 'Remove source', async () => {
+          showEditor('Remove ' + source.name, [make('p', 'Booksnatch will stop searching this feed.')], 'Remove source', async () => {
             await api('sources/' + source.id, 'DELETE', {});
             await loadSources();
           });
@@ -997,7 +997,7 @@ try {
       const messages = {
         busy: 'Too many sign-in attempts are in progress. Try again shortly.',
         unavailable: 'Could not connect to authentik. Try again or check the provider settings.',
-        denied: 'This authentik account is unauthorized for Folio.'
+        denied: 'This authentik account is unauthorized for Booksnatch.'
       };
       select('#account-status').textContent = Object.hasOwn(messages, ssoResult)
         ? messages[ssoResult] : 'Authentik sign-in did not complete. Start sign-in again.';

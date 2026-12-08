@@ -339,7 +339,7 @@ export function downloadClients(db, qbit, mediaRoot) {
       const local = client.mediaRoot + '/' + sub;
       const root = resolve(mediaRoot, local);
       const actual = await realpath(root).catch(() => null);
-      if (!actual || relative(root, actual)) throw failure('Completed Usenet path is missing from the Folio media mount.');
+      if (!actual || relative(root, actual)) throw failure('Completed Usenet path is missing from the Booksnatch media mount.');
       const entries = [];
       async function scan(folder, prefix = '') {
         for (const entry of await readdir(folder, { withFileTypes: true })) {

@@ -45,7 +45,8 @@ const assets = {
   '/': ['index.html', 'text/html'],
   '/app.js': ['app.js', 'text/javascript'],
   '/player.js': ['player.js', 'text/javascript'],
-  '/style.css': ['style.css', 'text/css']
+  '/style.css': ['style.css', 'text/css'],
+  '/shelfgoblin-favicon.svg': ['shelfgoblin-favicon.svg', 'image/svg+xml']
 };
 const formatOf = name => types[extname(name).toLowerCase()]?.split('/')[0] === 'audio'
   ? 'audio' : types[extname(name).toLowerCase()] ? 'ebook' : null;
@@ -305,7 +306,7 @@ export async function handleRequest(req, res) {
     if (reading && Object.hasOwn(assets, pathname)) {
       const [file, type] = assets[pathname];
       res.setHeader('Cache-Control', 'no-cache');
-      return await stream(req, res, join(root, 'public', file), type + '; charset=utf-8');
+      return await stream(req, res, join(root, 'public', file), type.startsWith('text/') ? type + '; charset=utf-8' : type);
     }
     res.setHeader('Cache-Control', 'no-store');
     if (!reading && req.headers.origin) {
@@ -315,7 +316,7 @@ export async function handleRequest(req, res) {
     if (pathname === '/api/auth' || pathname.startsWith('/api/auth/')) {
       return await authentication.handle(req, res, pathname);
     }
-    if (!authentication.signedIn(req)) throw error(401, 'Sign in to Folio.');
+    if (!authentication.signedIn(req)) throw error(401, 'Sign in to Booksnatch.');
     const admin = authentication.isAdmin(req);
     const actor = authentication.actor(req);
     const followId = /^\/api\/follows\/([1-9]\d{0,14})$/.exec(pathname);
@@ -488,7 +489,7 @@ export async function handleRequest(req, res) {
     throw error(405, 'Method unavailable.');
   } catch (problem) {
     if (res.headersSent || res.destroyed) return;
-    if (!problem.status) console.error('Unexpected Folio request failure.');
+    if (!problem.status) console.error('Unexpected Booksnatch request failure.');
     json(res, { error: problem.status ? problem.message : 'Something went wrong.' }, problem.status ?? 500);
   }
 }
@@ -500,5 +501,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   setInterval(runFollows, 60000).unref();
   setInterval(() => delivery.deliver().catch(() => console.error('Notification delivery scheduler failed.')), 5000).unref();
   const server = createServer(handleRequest);
-  server.listen(port, host, () => console.log(`Folio is listening on http://${host}:${server.address().port}`));
+  server.listen(port, host, () => console.log(`Booksnatch is listening on http://${host}:${server.address().port}`));
 }

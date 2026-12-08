@@ -165,7 +165,7 @@ export function sourceManager(db, body, json, error) {
     }
     const savedUrl = source && safeUrl(source.url) === address.href ? source.url : address.href;
     const values = [name.trim(), savedUrl, apiKey ?? (source?.url === savedUrl ? source.api_key : ''), +ebook, +audio, +enabled, protocol];
-    if (!id && list.all().length >= 20) throw error(409, 'Folio supports up to 20 sources.');
+    if (!id && list.all().length >= 20) throw error(409, 'Booksnatch supports up to 20 sources.');
     const saved = id
       ? db.prepare('UPDATE sources SET name=?, url=?, api_key=?, ebook=?, audio=?, enabled=?, protocol=? WHERE id=? RETURNING *').get(...values, id)
       : db.prepare('INSERT INTO sources (name,url,api_key,ebook,audio,enabled,protocol) VALUES (?,?,?,?,?,?,?) RETURNING *').get(...values);
@@ -278,7 +278,7 @@ export function sourceManager(db, body, json, error) {
     if (apply) {
       db.exec('BEGIN IMMEDIATE');
       try {
-        if (list.all().length + candidates.length > 20) throw error(409, 'Import would exceed Folio’s 20-source limit.');
+        if (list.all().length + candidates.length > 20) throw error(409, 'Import would exceed Booksnatch’s 20-source limit.');
         const insert = db.prepare('INSERT INTO sources(name,url,api_key,ebook,audio,enabled,protocol) VALUES (?,?,?,?,?,1,?)');
         for (const item of candidates) insert.run(item.name, item.url, apiKey, +item.ebook, +item.audio, item.protocol);
         db.exec('COMMIT');
