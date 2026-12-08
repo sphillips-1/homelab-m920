@@ -136,10 +136,7 @@ function render() {
   menu.hidden = !player;
   if (!player) return;
   byId("player-name").textContent = player.name;
-  const gender = {girl: "Girl", boy: "Boy"}[player.gender];
-  byId("player-class").textContent = [
-    gender, player.class_name, "Level " + player.level, player.xp + " XP"
-  ].filter(Boolean).join(" · ");
+  byId("player-class").textContent = player.class_name + " · Level " + player.level + " · " + player.xp + " XP";
   const signature = JSON.stringify([selected, player.lines, player.options]);
   if (renderedMenu !== signature) {
     renderedMenu = signature;
@@ -185,7 +182,7 @@ async function refresh() {
   if (pending) return;
   const version = ++pollVersion;
   try {
-    const camp = await json("/api/v1/camp");
+    const camp = await json("/api/v1/camp?dungeon=true");
     if (version !== pollVersion) return;
     players = camp.players;
     updateConnection(true);
@@ -202,7 +199,7 @@ async function send(action, seat, revision) {
   ++pollVersion;
   render();
   try {
-    const camp = await json("/api/v1/camp", {
+    const camp = await json("/api/v1/camp?dungeon=true", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({seat, action, revision}),

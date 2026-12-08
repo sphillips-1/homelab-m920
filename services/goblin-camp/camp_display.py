@@ -370,8 +370,9 @@ class CampGame:
             if class_id == 6:
                 pygame.draw.circle(surface, "#e3b1fb", tip, 3)
 
-    def sprite_frame(self, slot, direction, walking, seconds):
-        frames = self.trial_sprites.get((slot, direction, "Walking" if walking else "Idle"))
+    def sprite_frame(self, slot, direction, walking, seconds, class_id=None):
+        key = (slot, direction, "Walking" if walking else "Idle")
+        frames = self.trial_sprites.get((*key, class_id)) or self.trial_sprites.get(key)
         if frames:
             return frames[int(seconds * (10 if walking else 4)) % len(frames)]
         return None
@@ -381,7 +382,7 @@ class CampGame:
         if slot is None:
             return None
         direction = "Left" if facing == -1 else "Right"
-        sprite = self.sprite_frame(slot, direction, walking, seconds)
+        sprite = self.sprite_frame(slot, direction, walking, seconds, member.class_id)
         if sprite is None:
             palette = member.palette if member.palette is not None else 0
             sprite = camp_goblin(CAMP_HEADS[slot], palette, member.class_id, facing == -1)
@@ -458,7 +459,8 @@ class CampGame:
             direction = "Front"
             if training or index in self.scuffle or wanderer.activity == "cook":
                 direction = "Left" if facing_left else "Right"
-            frame = self.sprite_frame(index, direction, walking, wanderer.age if walking else seconds)
+            frame = self.sprite_frame(index, direction, walking, wanderer.age if walking else seconds,
+                                      player["class_id"])
             if frame is not None:
                 sprite = frame
                 if walking:

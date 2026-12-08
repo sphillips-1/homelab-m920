@@ -100,20 +100,35 @@ def load_tiny_rpg_sprites(folder):
     return sprites
 
 
+def load_kaykit_strips(folder, prefix=""):
+    clips = {}
+    for direction in ("Front", "Back", "Left", "Right"):
+        for action, count in (("Idle", 6), ("Walking", 8)):
+            path = folder / f"{prefix}{direction}-{action}.png"
+            strip = pygame.image.load(str(path))
+            if strip.get_size() != (56 * count, 60):
+                raise ValueError(f"Expected {count} 56×60 sprite cells in {path}")
+            clips[direction, action] = tuple(
+                strip.subsurface((56 * frame, 0, 56, 60)) for frame in range(count)
+            )
+    return clips
+
+
 def load_camp_sprites(pack):
     kaykit = pack / "KayKit"
     if kaykit.is_dir():
-        sprites = {}
-        for slot in range(4):
-            for direction in ("Front", "Back", "Left", "Right"):
-                for action, count in (("Idle", 6), ("Walking", 8)):
-                    path = kaykit / f"{slot}-{direction}-{action}.png"
-                    strip = pygame.image.load(str(path))
-                    if strip.get_size() != (56 * count, 60):
-                        raise ValueError(f"Expected {count} 56×60 sprite cells in {path}")
-                    sprites[slot, direction, action] = tuple(
-                        strip.subsurface((56 * frame, 0, 56, 60)) for frame in range(count)
-                    )
+        sprites = {
+            (slot, direction, action): frames
+            for slot in range(4)
+            for (direction, action), frames in load_kaykit_strips(kaykit, f"{slot}-").items()
+        }
+        for folder in (kaykit / "classes").glob("*"):
+            class_id, separator, _ = folder.name.partition("-")
+            if folder.is_dir() and separator and class_id.isdecimal():
+                sprites.update({
+                    (3, direction, action, int(class_id)): frames
+                    for (direction, action), frames in load_kaykit_strips(folder).items()
+                })
         return sprites
 
     tiny_rpg = pack / "Characters(100x100 split)"

@@ -36,7 +36,11 @@ from camp_sprite_trial import load_camp_sprites
 
 release = Path(sys.argv[1])
 sprites = load_camp_sprites(release / "sprite-pack")
-assert len(sprites) == 32
+assert len(sprites) == 88
+for class_id in range(1, 8):
+    for direction in ("Front", "Back", "Left", "Right"):
+        for action in ("Idle", "Walking"):
+            assert (3, direction, action, class_id) in sprites
 assert all(frame.get_bounding_rect() for strip in sprites.values() for frame in strip)
 renderer = release / "camp_display.py"
 compile(renderer.read_bytes(), str(renderer), "exec")

@@ -1,3 +1,7 @@
 KayKit Adventurers Character Pack 2.0 by Kay Lousberg (www.kaylousberg.com).
 The adapted sprites are based on assets released under CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/
+
+The pink updo adapts the hairstyle of the Female Goblin in the Craftpix
+Free Top Down Goblin Character Sprite pack. Class equipment and outfits
+were drawn for Goblin Village.
