@@ -1,0 +1,149 @@
+"""Load optional sprite packs for the camp display."""
+
+import pygame
+
+
+SOLDIER_SKIN = {
+    "#f2dad2": "#b8d08a",
+    "#be9b97": "#7d984b",
+    "#621914": "#425916",
+}
+
+
+def add_headwear(frame, variant, direction):
+    top = frame.get_bounding_rect(min_alpha=128).top
+    head = frame.subsurface((0, top, frame.get_width(), 7)).get_bounding_rect(min_alpha=128)
+    padding = 10
+    sprite = pygame.Surface((frame.get_width(), frame.get_height() + padding), pygame.SRCALPHA)
+    sprite.blit(frame, (0, padding))
+    center = head.centerx
+    spread = max(3, head.width // (5 if direction in ("Left", "Right") else 4))
+    base = top + padding + 3
+    for side in (-1, 1):
+        root = center + side * spread
+        if variant == "ant":
+            tip = root + side * 3
+            stalk = [(root, base), (root + side, base - 5), (tip, base - 9)]
+            pygame.draw.lines(sprite, "#000000", False, stalk, 3)
+            pygame.draw.circle(sprite, "#000000", (tip, base - 9), 3)
+        elif variant == "cat":
+            tip = root + side * 3
+            pygame.draw.polygon(sprite, "#232126", [
+                (root - side * 4, base), (tip, base - 10),
+                (tip + side * 2, base - 8), (root + side * 6, base + 1),
+            ])
+            if direction != "Back":
+                pygame.draw.polygon(sprite, "#c17990", [
+                    (root, base - 1), (tip, base - 7), (root + side * 4, base - 1),
+                ])
+    if variant == "crown":
+        pygame.draw.polygon(sprite, "#6b4018", [
+            (center - 11, base - 8), (center - 5, base - 5), (center, base - 11),
+            (center + 5, base - 5), (center + 11, base - 8),
+            (center + 8, base + 1), (center - 8, base + 1),
+        ])
+        pygame.draw.polygon(sprite, "#ffd65d", [
+            (center - 8, base - 6), (center - 4, base - 3), (center, base - 8),
+            (center + 4, base - 3), (center + 8, base - 6),
+            (center + 6, base - 1), (center - 6, base - 1),
+        ])
+    elif variant == "pink hair":
+        pygame.draw.polygon(sprite, "#a62868", [
+            (center - 10, base + 4), (center - 9, base - 4), (center - 3, base - 8),
+            (center + 5, base - 8), (center + 10, base - 3), (center + 8, base + 2),
+            (center + 3, base), (center - 3, base + 3), (center - 4, base + 7),
+        ])
+        pygame.draw.lines(sprite, "#ff79bc", False, [
+            (center - 7, base + 2), (center - 5, base - 4),
+            (center + 2, base - 6), (center + 7, base - 3),
+        ], 3)
+    return sprite
+
+
+def load_tiny_rpg_sprites(folder):
+    clips = {}
+    for name in ("Soldier", "Orc"):
+        strips = {}
+        for action, filename in (("Idle", "Idle"), ("Walking", "Walk")):
+            path = folder / name / name / f"{name}_{filename}.png"
+            sheet = pygame.image.load(str(path))
+            width, height = sheet.get_size()
+            if height != 100 or width % 100:
+                raise ValueError(f"Expected 100×100 sprite cells in {path}")
+            if name == "Soldier":
+                pixels = pygame.PixelArray(sheet)
+                for original, green in SOLDIER_SKIN.items():
+                    pixels.replace(pygame.Color(original), pygame.Color(green))
+                pixels.close()
+            strips[action] = [
+                sheet.subsurface((x, 0, 100, 100)) for x in range(0, width, 100)
+            ]
+        bounds = [frame.get_bounding_rect() for frames in strips.values() for frame in frames]
+        crop = bounds[0].unionall(bounds[1:])
+        size = (round(48 * crop.width / crop.height), 48)
+        clips[name] = {
+            action: [pygame.transform.scale(frame.subsurface(crop), size) for frame in frames]
+            for action, frames in strips.items()
+        }
+
+    sprites = {}
+    roster = (("Soldier", "ant"), ("Orc", "cat"), ("Soldier", "crown"), ("Orc", "pink hair"))
+    for slot, (name, variant) in enumerate(roster):
+        for action, frames in clips[name].items():
+            right = tuple(add_headwear(frame, variant, "Right") for frame in frames)
+            left = tuple(pygame.transform.flip(frame, True, False) for frame in right)
+            sprites[slot, "Left", action] = left
+            sprites[slot, "Right", action] = right
+            # The pack only supplies side views.
+            sprites[slot, "Front", action] = right
+            sprites[slot, "Back", action] = left
+    return sprites
+
+
+def load_camp_sprites(pack):
+    kaykit = pack / "KayKit"
+    if kaykit.is_dir():
+        sprites = {}
+        for slot in range(4):
+            for direction in ("Front", "Back", "Left", "Right"):
+                for action, count in (("Idle", 6), ("Walking", 8)):
+                    path = kaykit / f"{slot}-{direction}-{action}.png"
+                    strip = pygame.image.load(str(path))
+                    if strip.get_size() != (56 * count, 60):
+                        raise ValueError(f"Expected {count} 56×60 sprite cells in {path}")
+                    sprites[slot, direction, action] = tuple(
+                        strip.subsurface((56 * frame, 0, 56, 60)) for frame in range(count)
+                    )
+        return sprites
+
+    tiny_rpg = pack / "Characters(100x100 split)"
+    if tiny_rpg.is_dir():
+        return load_tiny_rpg_sprites(tiny_rpg)
+    clips = {}
+    roster = ("Male Goblin", "Male Goblin", "Chief Goblin", "Female Goblin")
+    for character in dict.fromkeys(roster):
+        sequences = pack / character / "PNG" / "PNG Sequences"
+        for direction in ("Front", "Back", "Left", "Right"):
+            for action, stride in (("Idle", 4), ("Walking", 2)):
+                folder = sequences / f"{direction} - {action}"
+                files = sorted(folder.glob("*.png"))[::stride]
+                if not files:
+                    raise ValueError(f"No sprite frames found in {folder}")
+                frames = [pygame.image.load(str(path)) for path in files]
+                bounds = frames[0].get_bounding_rect().unionall(
+                    [frame.get_bounding_rect() for frame in frames[1:]]
+                )
+                size = (round(48 * bounds.width / bounds.height), 48)
+                clips[character, direction, action] = tuple(
+                    pygame.transform.smoothscale(frame.subsurface(bounds), size) for frame in frames
+                )
+    sprites = {}
+    for slot, name in enumerate(roster):
+        for (character, direction, action), frames in clips.items():
+            if character != name:
+                continue
+            if slot < 2:
+                variant = ("ant", "cat")[slot]
+                frames = tuple(add_headwear(frame, variant, direction) for frame in frames)
+            sprites[slot, direction, action] = frames
+    return sprites

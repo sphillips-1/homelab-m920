@@ -1,0 +1,25 @@
+name: Release Goblin Camp
+
+on:
+  push:
+    branches: [release/goblin-camp]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: goblin-camp-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/release/goblin-camp'
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install and verify sprites
+        run: bash services/goblin-camp/release.sh
