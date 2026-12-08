@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
-export FOLIO_PUBLIC_URL=https://folio.shelfgoblin.dev
+export FOLIO_PUBLIC_URL=https://booksnatch.shelfgoblin.dev
 export FOLIO_AUTHENTIK_ISSUER=https://auth.shelfgoblin.dev/application/o/folio/
 export FOLIO_QBIT_USER=admin
 export FOLIO_AUTHENTIK_ADMIN_SCOPE=folio_admin

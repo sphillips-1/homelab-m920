@@ -6,7 +6,7 @@ Booksnatch is a self-hosted acquisition tool for ebooks and audiobooks. Find tit
 
 The homelab **Deploy** workflow adds the Booksnatch route through Terraform and Cloudflare, then deploys the service on the m920 runner. It creates the confidential Booksnatch OIDC provider in the existing authentik instance, registers the callback, and binds access to the `folio-users` group. The existing Google-linked homelab owner is enrolled on first deployment.
 
-Booksnatch opens at [folio.shelfgoblin.dev](https://folio.shelfgoblin.dev/). An authentik administrator can grant additional access through `folio-users`. All members share the Booksnatch library. The dedicated downloader is reachable only from Booksnatch's Docker network and from the m920 loopback address.
+Booksnatch opens at [booksnatch.shelfgoblin.dev](https://booksnatch.shelfgoblin.dev/). An authentik administrator can grant additional access through `folio-users`. All members share the Booksnatch library. The dedicated downloader is reachable only from Booksnatch's Docker network and from the m920 loopback address.
 
 Application configuration is under `/srv/homelab/appdata/folio` and `/srv/homelab/appdata/folio-qbittorrent`. The deployment generates downloader credentials in the root-owned `/srv/homelab/appdata/folio-deploy` directory. Back up those directories and `/srv/homelab/media/folio` for recovery.
 

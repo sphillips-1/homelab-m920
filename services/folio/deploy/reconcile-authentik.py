@@ -39,7 +39,7 @@ with transaction.atomic():
     provider.redirect_uris = [
         RedirectURI(
             matching_mode="strict",
-            url="https://folio.shelfgoblin.dev/api/auth/authentik/callback",
+            url="https://booksnatch.shelfgoblin.dev/api/auth/authentik/callback",
             redirect_uri_type="authorization",
         )
     ]
@@ -59,8 +59,8 @@ with transaction.atomic():
     app, _ = Application.objects.update_or_create(
         slug="folio",
         defaults={
-            "name": "Folio", "provider": provider, "group": "Media",
-            "meta_launch_url": "https://folio.shelfgoblin.dev/",
+            "name": "Booksnatch", "provider": provider, "group": "Media",
+            "meta_launch_url": "https://booksnatch.shelfgoblin.dev/",
             "meta_icon": "fa://fa-book-open", "meta_hide": False, "policy_engine_mode": "all",
         },
     )
