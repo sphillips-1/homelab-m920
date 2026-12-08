@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Folio · Books and audiobooks</title>
   <link rel="stylesheet" href="/style.css?v=series-volume-selection">
-  <script type="module" src="/app.js?v=series-volume-selection"></script>
+  <script type="module" src="/app.js?v=acquisition-approvals"></script>
 </head>
 <body>
   <header class="shell top">
@@ -14,6 +14,7 @@
       <a href="#discover">Discover</a>
       <a href="#library">Library</a>
       <a href="#requests">Requests <span id="count"></span></a>
+      <a href="#follows">Follows</a>
       <a id="admin-link" href="#admin" hidden>Admin</a>
     </nav>
     <button id="manual" class="outline" type="button" hidden>＋ Add title</button>
@@ -44,12 +45,16 @@
     </section>
     <section class="collection" id="admin" aria-labelledby="admin-heading" hidden>
       <h2 id="admin-heading">Admin</h2>
+      <section id="acquisition-settings" aria-label="Acquisition settings"></section>
       <section id="sources" aria-labelledby="sources-heading" hidden>
         <div class="section-head">
           <h3 id="sources-heading">Sources</h3>
-          <button id="add-source" type="button">Add source</button>
+          <div class="actions">
+            <button id="add-source" type="button">Add source</button>
+            <button id="import-prowlarr" type="button" class="outline">Import Prowlarr sources</button>
+          </div>
         </div>
-        <p>Connect Torznab feeds to find ebook and audiobook releases for your requests.</p>
+        <p>Connect Torznab and Newznab feeds to find ebook and audiobook releases for your requests.</p>
         <p id="sources-status" role="status"></p>
         <ul id="source-list"></ul>
       </section>
@@ -71,6 +76,19 @@
         </form>
         <p id="admin-status" role="status"></p>
       </section>
+    </section>
+    <section class="collection" id="follows" aria-labelledby="follows-heading" hidden>
+      <h2 id="follows-heading">Follows</h2>
+      <div class="actions">
+        <button id="add-follow" type="button">Follow author or series</button>
+        <button id="refresh-follows" type="button" class="outline">Refresh</button>
+      </div>
+      <p id="follows-status" role="status"></p>
+      <div id="follows-list"></div>
+      <h3>Upcoming releases</h3>
+      <ul id="upcoming-list"></ul>
+      <h3>Discovered titles</h3>
+      <ul id="follow-books-list"></ul>
     </section>
     <section class="collection" id="catalog" aria-labelledby="heading">
       <div class="section-head">

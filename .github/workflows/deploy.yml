@@ -69,8 +69,15 @@ jobs:
       - uses: actions/checkout@v5
       - name: Validate GitHub Actions workflows
         run: docker run --rm -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12 -color
-      - name: Test Folio audiobook import
-        run: docker run --rm --network none -v "$PWD/services/folio:/app:ro" --workdir /app node:24-alpine node --test import-audiobooks.test.mjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test Folio acquisition and integrations
+        working-directory: services/folio
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
       - name: Compile tracked Python files without executing them
         run: |
           python3 - <<'PY'
@@ -219,6 +226,11 @@ jobs:
       - name: Deploy Folio with authentik on m920
         working-directory: /opt/homelab/services/folio
         env:
+          FOLIO_AUTHENTIK_TRUSTED_SCOPE: ${{ vars.FOLIO_AUTHENTIK_TRUSTED_SCOPE }}
+          FOLIO_DOWNLOAD_CLIENTS: ${{ secrets.FOLIO_DOWNLOAD_CLIENTS }}
+          FOLIO_NOTIFICATIONS: ${{ secrets.FOLIO_NOTIFICATIONS }}
+          FOLIO_ABS_SCAN_URL: ${{ vars.FOLIO_ABS_SCAN_URL }}
+          FOLIO_ABS_SCAN_TOKEN: ${{ secrets.FOLIO_ABS_SCAN_TOKEN }}
           FOLIO_HARDCOVER_TOKEN: ${{ secrets.FOLIO_HARDCOVER_TOKEN }}
           FOLIO_HOLYARRS_MEDIA: ${{ vars.FOLIO_HOLYARRS_MEDIA || 'true' }}
           FOLIO_HOLYARRS_MEDIA_PATH: ${{ vars.FOLIO_HOLYARRS_MEDIA_PATH }}

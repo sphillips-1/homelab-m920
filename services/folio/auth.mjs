@@ -19,11 +19,14 @@ export function auth(db, readBody, json, error) {
   if (!db.prepare("PRAGMA table_info(sessions)").all().some(column => column.name === 'admin')) {
     db.exec('ALTER TABLE sessions ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
   }
+  const columns = db.prepare('PRAGMA table_info(sessions)').all();
+  if (!columns.some(column => column.name === 'trusted')) db.exec('ALTER TABLE sessions ADD COLUMN trusted INTEGER NOT NULL DEFAULT 0');
+  if (!columns.some(column => column.name === 'actor')) db.exec('ALTER TABLE sessions ADD COLUMN actor TEXT');
   const sso = authentik(db, error);
   const sessionKey = value => digest(sso ? sso.scope + ':' + value : value);
   const deleteSession = db.prepare('DELETE FROM sessions WHERE token = ?');
   const owner = db.prepare('SELECT * FROM owner WHERE id = 1');
-  const validSession = db.prepare('SELECT admin FROM sessions WHERE token = ? AND expires > ?');
+  const validSession = db.prepare('SELECT admin, trusted, actor FROM sessions WHERE token = ? AND expires > ?');
   let attempts = 0;
   let resetAt = 0;
 
@@ -44,25 +47,34 @@ export function auth(db, readBody, json, error) {
     return session(req)?.admin === 1;
   }
 
+  function role(req) {
+    const current = session(req);
+    return current?.admin ? 'admin' : current?.trusted ? 'trusted' : current ? 'requester' : null;
+  }
+
+  function actor(req) {
+    return session(req)?.actor ?? null;
+  }
+
   function sessionCookie(value, age) {
     const secure = sso || process.env.FOLIO_SECURE_COOKIE === '1' ? '; Secure' : '';
     return `folio_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure}`;
   }
 
-  function startSession(req, admin = false) {
+  function startSession(req, admin = false, trusted = false, subject = 'local-owner') {
     const previous = token(req);
     if (previous) deleteSession.run(sessionKey(previous));
     const now = Date.now();
     const value = randomBytes(32).toString('hex');
     db.prepare('DELETE FROM sessions WHERE expires <= ?').run(now);
-    db.prepare('INSERT INTO sessions (token, expires, admin) VALUES (?, ?, ?)')
-      .run(sessionKey(value), now + sessionAge * 1000, admin ? 1 : 0);
+    db.prepare('INSERT INTO sessions (token, expires, admin, trusted, actor) VALUES (?, ?, ?, ?, ?)')
+      .run(sessionKey(value), now + sessionAge * 1000, +admin, +trusted, digest(subject));
     return sessionCookie(value, sessionAge);
   }
 
   async function handle(req, res, pathname) {
     if (req.method === 'GET' && pathname === '/api/auth') {
-      return json(res, { setup: !sso && !owner.get(), authenticated: signedIn(req), authentik: Boolean(sso), authentikOrigin: sso?.origin, sourcesAdmin: isAdmin(req), storageAdmin: process.env.FOLIO_ADMIN_STORAGE === '1' && isAdmin(req) });
+      return json(res, { setup: !sso && !owner.get(), authenticated: signedIn(req), role: role(req), authentik: Boolean(sso), authentikOrigin: sso?.origin, sourcesAdmin: isAdmin(req), storageAdmin: process.env.FOLIO_ADMIN_STORAGE === '1' && isAdmin(req) });
     }
     if (sso && (pathname === '/api/auth/authentik' || pathname === '/api/auth/authentik/callback')) {
       return await sso.handle(req, res, pathname, startSession);
@@ -107,5 +119,5 @@ export function auth(db, readBody, json, error) {
     return json(res, {});
   }
 
-  return { signedIn, isAdmin, handle, origin: sso?.origin, hostname: sso?.hostname };
+  return { signedIn, isAdmin, role, actor, handle, origin: sso?.origin, hostname: sso?.hostname };
 }

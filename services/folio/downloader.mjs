@@ -2,7 +2,14 @@ const address = process.env.FOLIO_QBIT_URL;
 const username = process.env.FOLIO_QBIT_USER ?? 'admin';
 const password = process.env.FOLIO_QBIT_PASSWORD;
 const enabled = Boolean(address && password);
-const origin = enabled ? new URL(address).origin : '';
+let origin = '';
+if (enabled) {
+  try {
+    const url = new URL(address);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
+    origin = url.origin;
+  } catch { throw new Error('Invalid qBittorrent server URL.'); }
+}
 let cookie;
 let loginPending;
 
@@ -70,6 +77,7 @@ export function magnetHash(value) {
 
 export const downloader = {
   enabled,
+  test: () => request('app/version'),
   async add(magnet, hash, torrent) {
     const form = new FormData();
     if (torrent) form.set('torrents', new Blob([torrent], { type: 'application/x-bittorrent' }), 'release.torrent');

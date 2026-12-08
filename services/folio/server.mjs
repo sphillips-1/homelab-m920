@@ -1,14 +1,20 @@
+import { monitoring } from './monitoring.mjs';
+import { notifications } from './notifications.mjs';
+import { requests } from './requests.mjs';
+import { automation } from './automation.mjs';
+import { profiles, rank } from './release-profiles.mjs';
 import { storageAdmin } from './storage-settings.mjs';
 import { audiobookChapters } from './audiobook.mjs';
 import { hardcoverCatalog } from './hardcover.mjs';
 import { mediaTypes as types } from './media-types.mjs';
 import { auth } from './auth.mjs';
-import { downloader, magnetHash } from './downloader.mjs';
+import { downloadClients } from './download-clients.mjs';
+import { downloader as qbit, magnetHash } from './downloader.mjs';
 import { sourceManager } from './sources.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
@@ -43,7 +49,7 @@ const assets = {
 };
 const formatOf = name => types[extname(name).toLowerCase()]?.split('/')[0] === 'audio'
   ? 'audio' : types[extname(name).toLowerCase()] ? 'ebook' : null;
-const unpack = row => ({ ...row, files: JSON.parse(row.files) });
+const unpack = ({ requested_by, ...row }) => ({ ...row, files: JSON.parse(row.files) });
 const titleById = db.prepare('SELECT * FROM titles WHERE id = ?');
 const error = (status, message) => Object.assign(new Error(message), { status });
 
@@ -59,11 +65,12 @@ async function mediaPath(name) {
 async function scan(folder = mediaRoot) {
   const files = [];
   for (const entry of await readdir(folder, { withFileTypes: true })) {
-    if (folder === mediaRoot && entry.name === '.downloads') continue;
     const path = join(folder, entry.name);
+    const name = relative(mediaRoot, path).split(sep).join('/');
+    if (downloader.isDownloadRoot(name)) continue;
     if (entry.isDirectory()) files.push(...await scan(path));
     if (entry.isFile() && formatOf(entry.name)) {
-      files.push(relative(mediaRoot, path).split(process.platform === 'win32' ? '\\' : '/').join('/'));
+      files.push(name);
     }
   }
   return files.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -152,31 +159,42 @@ async function search(query) {
 const authentication = auth(db, body, json, error);
 const manageStorage = process.env.FOLIO_ADMIN_STORAGE === '1' ? storageAdmin(db, body, json, error) : null;
 const sources = sourceManager(db, body, json, error);
+const downloader = downloadClients(db, qbit, mediaRoot);
+const delivery = notifications(db);
+const approvals = requests(db, error, delivery.emit);
+const follows = monitoring({ db, hardcover, requests: approvals, error });
+const releaseProfiles = profiles(db, error);
+const acquisitions = automation({ db, sources, downloader, profiles: releaseProfiles, mediaRoot, mediaPath, error, emit: delivery.emit });
+function runAcquisitions() {
+  acquisitions.tick().catch(() => console.error('Acquisition scheduler failed.'));
+}
+function runFollows() {
+  follows.refresh().catch(() => console.error('Catalog monitoring failed.'));
+}
+export function closeDatabase() { db.close(); }
 const downloadByTitle = db.prepare('SELECT hash FROM downloads WHERE title_id = ?');
 const downloadByHash = db.prepare('SELECT title_id FROM downloads WHERE hash = ?');
 const reserveDownload = db.prepare('INSERT OR IGNORE INTO downloads VALUES (?, ?)');
 const storeFiles = db.prepare('UPDATE titles SET files = ? WHERE id = ? RETURNING *');
 
+async function completedFiles(hash, format) {
+  const files = [];
+  const entries = await downloader.files(hash);
+  for (const entry of entries) {
+    if (entry.progress !== 1 || formatOf(entry.name) !== format) continue;
+    const parts = entry.name.split('/');
+    if (parts.some(part => !part || part === '.' || part === '..' || /[\\:]/.test(part))) continue;
+    const name = entry.path ?? ['.downloads', hash, ...parts].join('/');
+    await mediaPath(name);
+    files.push(name);
+  }
+  return [...new Set(files)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
 async function handleDownload(req, res, title) {
   if (req.method === 'POST') {
-    const { magnet, releaseId } = await body(req);
-    if (!downloader.enabled) throw error(503, 'Configure qBittorrent credentials to enable downloads.');
-    if (title.files.length) throw error(409, 'This title already has linked files.');
-    const release = releaseId === undefined ? { magnet, hash: magnetHash(magnet) } : await sources.resolve(title, releaseId);
-    const { hash } = release;
-    if (!hash) throw error(400, 'Enter a magnet link with a 40-character BTIH hash.');
-    const current = titleById.get(title.id);
-    if (!current) throw error(404, 'Title unavailable.');
-    if (unpack(current).files.length) throw error(409, 'This title already has linked files.');
-    const existing = downloadByTitle.get(title.id);
-    if (existing && existing.hash !== hash) throw error(409, 'This request already has a download.');
-    reserveDownload.run(title.id, hash);
-    if (downloadByHash.get(hash)?.title_id !== title.id) {
-      throw error(409, 'This torrent is already assigned to another request.');
-    }
-    // Reserve the hash before calling qBittorrent so retrying an interrupted submission uses the same torrent.
-    if (!await downloader.info(hash)) await downloader.add(release.magnet, hash, release.torrent);
-    return json(res, { submitted: true }, 202);
+    const input = await body(req);
+    return acquisitions.exclusive(title.id, () => submitDownload(res, title, input));
   }
   const existing = downloadByTitle.get(title.id);
   if (!existing) throw error(404, 'This request has no download.');
@@ -184,28 +202,84 @@ async function handleDownload(req, res, title) {
   const complete = Boolean(torrent && torrent.progress === 1 && torrent.amount_left === 0 &&
     torrent.save_path?.replace(/\/$/, '') === '/downloads/' + existing.hash);
   if (req.method === 'GET') {
-    return json(res, { progress: torrent?.progress ?? 0, state: torrent?.state ?? 'Awaiting submission', complete });
+    const files = complete ? await completedFiles(existing.hash, title.format) : [];
+    return json(res, { progress: torrent?.progress ?? 0, state: torrent?.state ?? 'Awaiting submission', complete, files });
   }
   if (req.method === 'PUT') {
-    await body(req);
-    if (!complete) throw error(409, 'The download must finish before you can link its files.');
-    const files = [];
-    const entries = await downloader.files(existing.hash);
-    for (const entry of entries) {
-      if (entry.progress !== 1 || formatOf(entry.name) !== title.format) continue;
-      const parts = entry.name.split('/');
-      if (parts.some(part => !part || part === '.' || part === '..' || /[\\:]/.test(part))) continue;
-      const name = ['.downloads', existing.hash, ...parts].join('/');
-      await mediaPath(name);
-      files.push(name);
-    }
-    if (!files.length) throw error(409, 'No downloaded files match the requested format.');
-    const sorted = files.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    const updated = storeFiles.get(JSON.stringify(sorted), title.id);
-    if (!updated) throw error(404, 'Title unavailable.');
-    return json(res, unpack(updated));
+    const { files } = await body(req);
+    return acquisitions.exclusive(title.id, () => linkCompleted(res, title, existing.hash, complete, files));
   }
   throw error(405, 'Method unavailable.');
+}
+
+async function submitDownload(res, title, { magnet, releaseId }) {
+  if (title.files.length) throw error(409, 'This title already has linked files.');
+  const release = releaseId === undefined ? { magnet, hash: magnetHash(magnet) } : await sources.resolve(title, releaseId);
+  const { hash } = release;
+  if (!hash) throw error(400, 'Enter a magnet link with a 40-character BTIH hash.');
+  const client = downloader.route(release.protocol ?? 'torrent', title.format);
+  if (!client) throw error(503, 'No download client is configured for this protocol and format.');
+  const current = titleById.get(title.id);
+  if (!current) throw error(404, 'Title unavailable.');
+  if (unpack(current).files.length) throw error(409, 'This title already has linked files.');
+  const existing = downloadByTitle.get(title.id);
+  if (existing && existing.hash !== hash) throw error(409, 'This request already has a download.');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    reserveDownload.run(title.id, hash);
+    if (downloadByHash.get(hash)?.title_id !== title.id) throw error(409, 'This release is already assigned to another request.');
+    if (!existing) downloader.bind(hash, client);
+    acquisitions.remember(title.id, release);
+    db.exec('COMMIT');
+  } catch (problem) {
+    db.exec('ROLLBACK');
+    throw problem;
+  }
+  try {
+    if (!await downloader.info(hash)) {
+      await downloader.add(release.magnet, hash, release.torrent ?? release.nzb);
+      delivery.emit('grab', title);
+    }
+    acquisitions.update(title.id, 'downloading');
+    db.prepare('UPDATE acquisition_jobs SET magnet=NULL,torrent=NULL WHERE title_id=?').run(title.id);
+  } catch (problem) {
+    const detail = problem.status ? problem.message : 'Download submission failed. Check the assigned client.';
+    acquisitions.update(title.id, 'submitting', detail);
+    delivery.emit('failure', title, detail);
+    throw problem;
+  }
+  return json(res, { submitted: true }, 202);
+}
+
+async function linkCompleted(res, title, hash, complete, files) {
+  if (!complete) throw error(409, 'The download must finish before you can link its files.');
+  const available = await completedFiles(hash, title.format);
+  if (!available.length) throw error(409, 'No downloaded files match the requested format.');
+  const selected = files === undefined ? available : files;
+  if (!Array.isArray(selected) || !selected.length || selected.length > 1000 ||
+      !selected.every(file => available.includes(file))) throw error(400, 'Select files from this completed download.');
+  const updated = storeFiles.get(JSON.stringify(available.filter(file => selected.includes(file))), title.id);
+  if (!updated) throw error(404, 'Title unavailable.');
+  if (!title.files.length) delivery.emit('import', title);
+  acquisitions.update(title.id, 'imported');
+  return json(res, unpack(updated));
+}
+
+async function linkMedia(res, title, files) {
+  if (!Array.isArray(files) || files.length === 0 || files.length > 1000 ||
+      !files.every(name => typeof name === 'string' && formatOf(name) === title.format)) {
+    throw error(400, 'Select files that match the requested format.');
+  }
+  const available = new Set([...await scan(), ...title.files]);
+  for (const name of files) {
+    if (!available.has(name)) throw error(404, 'A selected file is unavailable. Refresh the file list.');
+    await mediaPath(name);
+  }
+  const before = titleById.get(title.id);
+  const updated = storeFiles.get(JSON.stringify([...new Set(files)]), title.id);
+  if (!updated) throw error(404, 'Title unavailable.');
+  if (before.files === '[]') delivery.emit('import', title);
+  return json(res, unpack(updated));
 }
 
 const allowedHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -213,7 +287,7 @@ if (authentication.hostname) allowedHosts.add(authentication.hostname);
 for (const name of (process.env.FOLIO_ALLOWED_HOSTS ?? '').split(',')) {
   if (name.trim()) allowedHosts.add(name.trim().toLowerCase());
 }
-const server = createServer(async (req, res) => {
+export async function handleRequest(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' https://covers.openlibrary.org; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
@@ -237,6 +311,57 @@ const server = createServer(async (req, res) => {
       return await authentication.handle(req, res, pathname);
     }
     if (!authentication.signedIn(req)) throw error(401, 'Sign in to Folio.');
+    const admin = authentication.isAdmin(req);
+    const actor = authentication.actor(req);
+    const followId = /^\/api\/follows\/([1-9]\d{0,14})$/.exec(pathname);
+    if (pathname === '/api/follows' || followId || pathname === '/api/follow-books') {
+      if (!actor) throw error(403, 'Sign out and sign back in to manage follows.');
+      if (method === 'GET' && !followId) return json(res, pathname === '/api/follows' ? follows.list(actor) : follows.books(actor));
+      if (method === 'POST' && pathname === '/api/follows') {
+        const follow = follows.save(actor, await body(req));
+        runFollows();
+        return json(res, follow, 201);
+      }
+      if (method === 'DELETE' && followId) {
+        await body(req);
+        follows.remove(Number(followId[1]), actor);
+        return json(res, {});
+      }
+      throw error(405, 'Method unavailable.');
+    }
+    if (method === 'GET' && pathname === '/api/admin/notifications') {
+      if (!admin) throw error(403, 'Administrator access required.');
+      return json(res, delivery.status());
+    }
+    if (method === 'GET' && pathname === '/api/admin/request-history') {
+      if (!admin) throw error(403, 'Administrator access required.');
+      const before = Number(searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+      if (!Number.isSafeInteger(before) || before < 1) throw error(400, 'Invalid history cursor.');
+      return json(res, approvals.history(before));
+    }
+    const profilePath = /^\/api\/admin\/profiles\/(ebook|audio)$/.exec(pathname);
+    if (pathname === '/api/admin/automation' || profilePath) {
+      if (!authentication.isAdmin(req)) throw error(403, 'Administrator access required.');
+      const format = profilePath?.[1];
+      if (method === 'GET') return json(res, format ? releaseProfiles.get(format) : acquisitions.settings());
+      if (method === 'PUT') {
+        const value = await body(req);
+        return json(res, format ? releaseProfiles.save(format, value) : acquisitions.save(value));
+      }
+      throw error(405, 'Method unavailable.');
+    }
+    const sourceTest = /^\/api\/sources\/([1-9]\d{0,14})\/test$/.exec(pathname);
+    const clientTest = /^\/api\/admin\/clients\/([a-z0-9_-]+)\/test$/.exec(pathname);
+    if ((method === 'GET' && pathname === '/api/admin/clients') || (method === 'POST' && (sourceTest || clientTest))) {
+      if (!admin) throw error(403, 'Administrator access required.');
+      if (method === 'GET') return json(res, downloader.list());
+      await body(req);
+      return json(res, sourceTest ? await sources.test(Number(sourceTest[1])) : await downloader.test(clientTest[1]));
+    }
+    if (pathname === '/api/sources/prowlarr' && method === 'POST') {
+      if (!admin) throw error(403, 'Administrator access required.');
+      return json(res, await sources.importProwlarr(await body(req)));
+    }
     const sourcePath = /^\/api\/sources(?:\/([1-9]\d{0,14}))?$/.exec(pathname);
     if (sourcePath) {
       if (!authentication.isAdmin(req)) throw error(403, 'Administrator access required.');
@@ -249,12 +374,19 @@ const server = createServer(async (req, res) => {
     }
     if (method === 'GET' && pathname === '/api/titles') {
       const enabledSources = sources.available();
-      return json(res, db.prepare('SELECT * FROM titles ORDER BY id DESC').all().map(row => ({
-        ...unpack(row), hasDownload: Boolean(downloadByTitle.get(row.id)), downloaderEnabled: downloader.enabled,
+      const automationEnabled = acquisitions.settings().enabled;
+      return json(res, db.prepare('SELECT * FROM titles ORDER BY id DESC').all()
+        .filter(row => admin || row.request_status === 'approved' || (actor && row.requested_by === actor)).map(row => ({
+        ...unpack(row), automationEnabled, canManage: admin, canCancel: admin || (actor && row.requested_by === actor && row.request_status === 'pending'),
+        acquisition: acquisitions.status(row.id), hasDownload: Boolean(downloadByTitle.get(row.id)), downloaderEnabled: ['torrent', 'nzb'].some(protocol =>
+          downloader.route(protocol, row.format)), magnetEnabled: Boolean(downloader.route('torrent', row.format)),
         sourcesAvailable: enabledSources.some(source => source[row.format])
       })));
     }
-    if (method === 'GET' && pathname === '/api/files') return json(res, await scan());
+    if (method === 'GET' && pathname === '/api/files') {
+      if (!admin) throw error(403, 'Administrator access required.');
+      return json(res, await scan());
+    }
     if (method === 'GET' && pathname === '/api/search') return json(res, await search(searchParams.get('q')?.trim()));
     if (method === 'GET' && pathname === '/api/series') {
       const query = searchParams.get('q')?.trim();
@@ -277,53 +409,67 @@ const server = createServer(async (req, res) => {
       }
     }
     if (method === 'POST' && pathname === '/api/titles') {
-      const { work, title, author = '', cover = '', format } = await body(req);
-      if (typeof title !== 'string' || !title.trim() || title.length > 400 ||
-          typeof author !== 'string' || author.length > 400 ||
-          typeof cover !== 'string' || !/^(?:id:\d+|isbn:\d{10,13})?$/.test(cover) ||
-          !['ebook', 'audio'].includes(format) ||
-          (work !== undefined && (typeof work !== 'string' || !/^(?:OL\d+W|hardcover:[1-9]\d{0,9})$/.test(work)))) {
-        throw error(400, 'Enter a valid title and format.');
-      }
-      const key = work ?? 'manual:' + JSON.stringify([title.trim().toLowerCase(), author.trim().toLowerCase()]);
-      db.prepare('INSERT INTO titles(work,title,author,cover,format) VALUES(?,?,?,?,?) ON CONFLICT(work,format) DO NOTHING')
-        .run(key, title.trim(), author.trim(), cover, format);
-      return json(res, unpack(db.prepare('SELECT * FROM titles WHERE work = ? AND format = ?').get(key, format)));
+      const title = approvals.create(await body(req), authentication.role(req), actor);
+      runAcquisitions();
+      return json(res, unpack(title));
     }
-    const match = /^\/api\/titles\/(\d+)(?:\/files(?:\/(\d+))?|\/download|\/releases|\/chapters)?$/.exec(pathname);
+    const match = /^\/api\/titles\/(\d+)(?:\/files(?:\/(\d+))?|\/download|\/releases|\/chapters|\/retry|\/decision)?$/.exec(pathname);
     if (!match) throw error(404, 'Page unavailable.');
     const row = titleById.get(Number(match[1]));
     if (!row) throw error(404, 'Title unavailable.');
+    if (!admin && row.request_status !== 'approved' && (!actor || row.requested_by !== actor)) {
+      throw error(404, 'Title unavailable.');
+    }
     const title = unpack(row);
+    if (pathname.endsWith('/decision') && method === 'POST') {
+      if (!admin) throw error(403, 'Administrator access required.');
+      const { action, reason } = await body(req);
+      const updated = approvals.decide(title.id, action, reason, actor);
+      runAcquisitions();
+      return json(res, unpack(updated));
+    }
+    const cancelOwn = method === 'DELETE' && actor && row.requested_by === actor && row.request_status === 'pending';
+    if (!(reading && (match[2] !== undefined || pathname.endsWith('/chapters'))) && !admin && !cancelOwn) {
+      throw error(403, 'Administrator access required.');
+    }
+    if (title.request_status !== 'approved' && !cancelOwn && method !== 'DELETE') {
+      throw error(409, 'This request needs approval.');
+    }
     if (method === 'GET' && pathname.endsWith('/chapters') && title.format === 'audio') {
       return json(res, await audiobookChapters(title.files, mediaPath));
+    }
+    if (pathname.endsWith('/retry') && method === 'POST') {
+      const { confirmNotQueued } = await body(req);
+      if (!acquisitions.settings().enabled) throw error(409, 'Enable automatic acquisition before retrying.');
+      if (confirmNotQueued === true) await acquisitions.rearm(title.id);
+      acquisitions.retry(title.id);
+      runAcquisitions();
+      return json(res, {}, 202);
     }
     if (pathname.endsWith('/releases')) {
       if (method !== 'POST') throw error(405, 'Method unavailable.');
       await body(req);
       if (title.files.length) throw error(409, 'This title already has linked files.');
-      return json(res, await sources.search(title));
+      const search = await sources.search(title);
+      return json(res, { ...search, results: rank(title, search.results, releaseProfiles.get(title.format)).map(release => ({
+        ...release, clientAvailable: Boolean(downloader.route(release.protocol ?? 'torrent', title.format))
+      })) });
     }
     if (pathname.endsWith('/download')) return await handleDownload(req, res, title);
     if (method === 'PUT' && pathname.endsWith('/files')) {
       const { files } = await body(req);
-      if (!Array.isArray(files) || files.length === 0 || files.length > 1000 ||
-          !files.every(name => typeof name === 'string' && formatOf(name) === title.format)) {
-        throw error(400, 'Select files that match the requested format.');
-      }
-      const available = new Set([...await scan(), ...title.files]);
-      for (const name of files) {
-        if (!available.has(name)) throw error(404, 'A selected file is unavailable. Refresh the file list.');
-        await mediaPath(name);
-      }
-      const updated = storeFiles.get(JSON.stringify([...new Set(files)]), title.id);
-      if (!updated) throw error(404, 'Title unavailable.');
-      return json(res, unpack(updated));
+      return await acquisitions.exclusive(title.id, () => linkMedia(res, title, files));
     }
     if (method === 'DELETE' && pathname === '/api/titles/' + title.id) {
       // Requiring JSON prevents cross-origin form submissions from mutating the library.
       await body(req);
-      db.prepare('DELETE FROM titles WHERE id = ?').run(title.id);
+      if (acquisitions.busy(title.id)) throw error(409, 'Automatic acquisition is in progress.');
+      const latest = titleById.get(title.id);
+      if (!latest) throw error(404, 'Title unavailable.');
+      if (!admin && (latest.request_status !== 'pending' || latest.requested_by !== actor)) {
+        throw error(403, 'Only an administrator can remove a decided request.');
+      }
+      approvals.remove(title, actor);
       return json(res, {});
     }
     if (reading && match[2] !== undefined) {
@@ -335,11 +481,17 @@ const server = createServer(async (req, res) => {
     throw error(405, 'Method unavailable.');
   } catch (problem) {
     if (res.headersSent || res.destroyed) return;
-    if (!problem.status) console.error(problem);
+    if (!problem.status) console.error('Unexpected Folio request failure.');
     json(res, { error: problem.status ? problem.message : 'Something went wrong.' }, problem.status ?? 500);
   }
-});
+}
 
 const host = process.env.FOLIO_HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 6270);
-server.listen(port, host, () => console.log(`Folio is listening on http://${host}:${server.address().port}`));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  setInterval(runAcquisitions, 5000).unref();
+  setInterval(runFollows, 60000).unref();
+  setInterval(() => delivery.deliver().catch(() => console.error('Notification delivery scheduler failed.')), 5000).unref();
+  const server = createServer(handleRequest);
+  server.listen(port, host, () => console.log(`Folio is listening on http://${host}:${server.address().port}`));
+}

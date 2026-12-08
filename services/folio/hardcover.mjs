@@ -62,13 +62,15 @@ export function hardcoverCatalog(token, fetchRequest = fetch) {
             order_by: {position: asc_nulls_last}
           ) {
             position
-            book { id title }
+            book { id title release_date contributions { author { name } } }
           }
         }`, { id });
       return volumes.filter(item => item.book?.title).map(item => ({
         position: item.position,
         work: 'hardcover:' + item.book.id,
-        title: item.book.title
+        title: item.book.title,
+        author: item.book.contributions?.[0]?.author?.name ?? '',
+        releaseDate: item.book.release_date ?? null
       }));
     }
   };

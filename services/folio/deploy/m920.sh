@@ -93,6 +93,19 @@ printf '::add-mask::%s\n' "$FOLIO_QBIT_PASSWORD"
 
 node .github/verify-deployment.mjs preflight
 "${compose[@]}" config --quiet
+docker run --rm --network none --user 0:0 \
+  --mount type=bind,source=/srv/homelab/appdata/folio,target=/source,readonly \
+  --mount type=bind,source=/srv/homelab/backups,target=/backups \
+  --mount "type=bind,source=$PWD/folio-backup.mjs,target=/folio-backup.mjs,readonly" \
+  node:24-alpine sh -ec '
+    if [ -f /source/folio.sqlite ]; then
+      umask 077
+      mkdir -p /backups/folio
+      snapshot=$(mktemp -d /backups/folio/pre-deploy-XXXXXXXX)
+      node /folio-backup.mjs backup /source "$snapshot/database"
+      printf "Folio database backup: %s\n" "$snapshot/database"
+    fi
+  '
 "${compose[@]}" up --build --detach --wait --wait-timeout 90
 if [[ ${FOLIO_HOLYARRS_MEDIA:-true} == true ]]; then
   container=$("${compose[@]}" ps -q folio)
