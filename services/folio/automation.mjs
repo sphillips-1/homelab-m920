@@ -1,3 +1,4 @@
+import { env } from 'node:process';
 import { constants, createReadStream } from 'node:fs';
 import { copyFile, link, mkdir, realpath, unlink } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -69,7 +70,7 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
   function settings() {
     const saved = JSON.parse(db.prepare('SELECT settings FROM automation_settings WHERE id=1').get()?.settings ?? '{}');
     return { enabled: false, retryMinutes: 60, ebookRoot: '', ...saved,
-      audioRoot: saved.audioRoot || process.env.FOLIO_ABS_IMPORT_ROOT || '' };
+      audioRoot: saved.audioRoot || env.FOLIO_ABS_IMPORT_ROOT || '' };
   }
 
   function importFiles(title, files, config = settings()) {
