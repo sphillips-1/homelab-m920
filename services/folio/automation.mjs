@@ -66,8 +66,15 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
   const reserve = db.prepare('INSERT OR IGNORE INTO downloads VALUES (?,?)');
   const current = new Set();
   let running = false;
-  const settings = () => ({ enabled: false, retryMinutes: 60, ebookRoot: '', audioRoot: '',
-    ...JSON.parse(db.prepare('SELECT settings FROM automation_settings WHERE id=1').get()?.settings ?? '{}') });
+  function settings() {
+    const saved = JSON.parse(db.prepare('SELECT settings FROM automation_settings WHERE id=1').get()?.settings ?? '{}');
+    return { enabled: false, retryMinutes: 60, ebookRoot: '', ...saved,
+      audioRoot: saved.audioRoot || process.env.FOLIO_ABS_IMPORT_ROOT || '' };
+  }
+
+  function importFiles(title, files, config = settings()) {
+    return organize(title, files, config[title.format + 'Root'], mediaRoot, mediaPath, error);
+  }
 
   function save({ enabled, retryMinutes, ebookRoot, audioRoot }) {
     if (typeof enabled !== 'boolean' || !Number.isInteger(retryMinutes) || retryMinutes < 1 || retryMinutes > 10080 ||
@@ -132,7 +139,7 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
       }
     }
     if (getTitle.get(title.id)?.files !== '[]') return;
-    const imported = await organize(title, files, config[title.format + 'Root'], mediaRoot, mediaPath, error);
+    const imported = await importFiles(title, files, config);
     db.exec('BEGIN IMMEDIATE');
     try {
       const saved = db.prepare("UPDATE titles SET files=? WHERE id=? AND files='[]'").run(JSON.stringify(imported), title.id);
@@ -253,7 +260,7 @@ export function automation({ db, sources, downloader, profiles, mediaRoot, media
     });
   }
 
-  return { settings, save, tick, retry, rearm, exclusive, remember, update, busy: id => current.has(id),
+  return { settings, save, importFiles, tick, retry, rearm, exclusive, remember, update, busy: id => current.has(id),
     status: id => {
       const job = getStatus.get(id);
       if (!job) return undefined;
