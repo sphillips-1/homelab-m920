@@ -177,8 +177,11 @@ def _load_base_camp_sprites(pack):
 
 
 def apply_tiny_rpg_roster(sprites, folder):
-    """Replace three durable slots and keep the base pack for all other sprites."""
-    replacements = {0: 8, 1: 9, 3: 8}
+    """Replace the durable Camp slots with their Tiny RPG artwork."""
+    replacements = {0: 8, 1: 9, 2: 8, 3: 8}
+    # Existing installations can still use the earlier three-character bundle.
+    if not any((folder / name).exists() for name in ("2-Idle.png", "2-Walking.png")):
+        del replacements[2]
     result = {key: frames for key, frames in (sprites or {}).items() if key[0] not in replacements}
     for slot, walk_count in replacements.items():
         for action, count in (("Idle", 6), ("Walking", walk_count)):

@@ -85,7 +85,7 @@ import sys
 from zipfile import ZipFile
 
 folder = Path(sys.argv[1])
-names = {f"{slot}-{clip}.png" for slot in (0, 1, 3) for clip in ("Idle", "Walking")}
+names = {f"{slot}-{clip}.png" for slot in range(4) for clip in ("Idle", "Walking")}
 with ZipFile(BytesIO(b64decode(environ["CAMP_TINY_RPG_ROSTER_ZIP"], validate=True))) as bundle:
     entries = bundle.infolist()
     if len(entries) != len(names) or {item.filename for item in entries} != names:
@@ -126,7 +126,7 @@ assert all(frame.get_bounding_rect() for frames in cat_clips.values() for frame 
 if (path.parent / "server" / "raspberry-pi" / "cyd_world" / "art" / "tiny-rpg-roster").is_dir():
     sprites = load_camp_sprites(path.parent)
     assert all(sprites[slot, "Right", "Idle"] for slot in range(4))
-    assert [len(sprites[slot, "Right", "Walking"]) for slot in (0, 1, 3)] == [8, 9, 8]
+    assert [len(sprites[slot, "Right", "Walking"]) for slot in range(4)] == [8, 9, 8, 8]
 app = create_app(path, advertise=False, camp_web_hosts=("localhost",))
 assert dungeon.LEVEL_CAP == 130 and len(dungeon.BOSSES) == 65
 surface = pygame.Surface((320, 180))
