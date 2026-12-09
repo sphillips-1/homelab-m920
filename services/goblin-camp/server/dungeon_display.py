@@ -1,4 +1,4 @@
-"""Baked KayKit rooms and timed boss attack effects for the expedition scene."""
+"""Meadow approaches, baked KayKit rooms, and expedition combat effects."""
 
 from functools import lru_cache
 from math import pi, sin
@@ -8,6 +8,11 @@ import pygame
 
 
 ART = Path(__file__).with_name("art") / "dungeon"
+TRAIL_FIGHTS = (
+    (18, 29, "Bone scout", "barrelfox"),
+    (46, 57, "Grave guard", "brineguard"),
+    (74, 85, "Bone raider", "cratebreaker"),
+)
 
 
 @lru_cache(maxsize=33)
@@ -25,6 +30,69 @@ def tinted_artwork(name, tint):
 def left_facing_boss(name, tint=None):
     sprite = tinted_artwork(name, tint) if tint else artwork(name)
     return pygame.transform.flip(sprite, True, False)
+
+
+@lru_cache(maxsize=1)
+def meadow():
+    field = pygame.Surface((320, 180))
+    field.fill("#9fc6d2")
+    pygame.draw.circle(field, "#f8e4aa", (251, 53), 21)
+    for color, peaks in (
+        ("#8ca9a6", [(0, 99), (46, 77), (83, 89), (124, 55), (171, 87),
+                     (222, 68), (270, 91), (320, 76)]),
+        ("#719774", [(0, 106), (49, 92), (96, 104), (141, 83), (197, 101),
+                     (244, 94), (285, 80), (320, 96)]),
+    ):
+        pygame.draw.polygon(field, color, [*peaks, (320, 180), (0, 180)])
+    pygame.draw.rect(field, "#8eae64", (0, 113, 320, 67))
+    pygame.draw.rect(field, "#acac72", (0, 136, 320, 17))
+    pygame.draw.rect(field, "#bdba83", (0, 139, 320, 11))
+    return field
+
+
+def draw_meadow(surface, distance):
+    surface.blit(meadow(), (0, 0))
+    for i in range(7):
+        x = (i * 53 - int(distance * .32)) % 320
+        y = 114 + i * 13 % 12
+        pygame.draw.ellipse(surface, "#799e5c", (x - 12, y, 25, 5))
+    for i in range(45):
+        x = (i * 71 - int(distance)) % 320
+        y = 116 + i * 17 % 63
+        if 136 <= y < 153:
+            pygame.draw.line(surface, "#a49e6b", (x, y), (x + 3, y))
+        else:
+            pygame.draw.lines(surface, "#688d51", False, [(x - 2, y - 3), (x, y), (x + 2, y - 4)])
+            if i % 4 == 0:
+                pygame.draw.rect(surface, ("#f5df9a", "#eee0e4")[i % 3 == 0], (x + 1, y - 5, 2, 2))
+
+
+@lru_cache(maxsize=3)
+def trail_sprite(art):
+    sprite = left_facing_boss(art)
+    sprite = sprite.subsurface(sprite.get_bounding_rect())
+    return pygame.transform.scale_by(sprite, .67)
+
+
+def draw_trail_monster(surface, art, progress, seconds, x):
+    beat = seconds % 1
+    recoil = max(0, 1 - abs(beat - .5) * 8)
+    x += round(recoil * 5)
+    y = 148 - round(abs(sin(seconds * 5)) * 2)
+    sprite = trail_sprite(art)
+    if progress >= .85:
+        falling = (progress - .85) / .15
+        sprite = pygame.transform.rotate(sprite, -70 * falling)
+        sprite.set_alpha(round(255 * (1 - falling)))
+    pygame.draw.ellipse(surface, "#77764e", (x - 14, 144, 28, 6))
+    rect = sprite.get_rect(midbottom=(x, y))
+    surface.blit(sprite, rect)
+    if progress < .85:
+        pygame.draw.rect(surface, "#463949", (x - 12, rect.top - 6, 24, 3))
+        pygame.draw.rect(surface, "#e28575", (x - 12, rect.top - 6, round(24 * (1 - progress / .85)), 3))
+        if recoil > .35:
+            pygame.draw.lines(surface, "#fff0bc", False,
+                              [(x - 12, y - 27), (x - 18, y - 22), (x - 10, y - 20)], 2)
 
 
 def draw_room(surface, floor, boss, phase, seconds):
