@@ -102,9 +102,11 @@ def load_tiny_rpg_sprites(folder):
 
 def load_kaykit_strips(folder, prefix=""):
     clips = {}
+    # The baked side-view filenames use the model's left/right, opposite the screen.
+    filenames = {"Left": "Right", "Right": "Left"}
     for direction in ("Front", "Back", "Left", "Right"):
         for action, count in (("Idle", 6), ("Walking", 8)):
-            path = folder / f"{prefix}{direction}-{action}.png"
+            path = folder / f"{prefix}{filenames.get(direction, direction)}-{action}.png"
             strip = pygame.image.load(str(path))
             if strip.get_size() != (56 * count, 60):
                 raise ValueError(f"Expected {count} 56×60 sprite cells in {path}")

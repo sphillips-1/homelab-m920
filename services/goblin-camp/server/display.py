@@ -370,6 +370,8 @@ class Expedition:
         self.font = pygame.font.Font(None, 16)
         self.title_font = pygame.font.Font(None, 22)
         self.party = PartyPresentation()
+        self.phase_key = None
+        self.phase_started = 0
 
     @lru_cache(maxsize=128)
     def label(self, content, emphasized=False):
@@ -384,11 +386,9 @@ class Expedition:
         surface.blit(label, (right - label.get_width(), y))
 
     def draw_party(self, surface, seconds, hero_x, stride, phase):
-        facing = -1 if phase == "return" else 1
         for (index, member), (offset_x, offset_y) in reversed(list(zip(self.party.visible(seconds), FORMATION))):
             x = hero_x + offset_x
             step = stride if index % 2 == 0 else -stride
-            direction = facing
             walking = phase in ("journey", "return")
             beat = (int(seconds * 8) - index) % len(BOSS_LUNGE)
             if phase == "boss":
@@ -400,17 +400,16 @@ class Expedition:
                     remaining = 1 - age / ARRIVAL_SECONDS
                     x -= int((x + 15) * remaining * remaining)
                     step = (-1, 0, 1, 0)[int(seconds * 12) % 4]
-                    direction = 1
                     walking = True
             feet = 146 + offset_y
-            sprite = self.party_sprite(member, direction, walking, seconds) if self.party_sprite else None
+            sprite = self.party_sprite(member, 1, walking, seconds) if self.party_sprite else None
             if sprite is not None:
                 lift = abs(step) if phase == "boss" else 0
                 surface.blit(sprite, sprite.get_rect(midbottom=(x, feet - lift)))
             else:
                 color = (rgb565(CYD_PALETTE[member.palette]) if member.palette is not None
                          else PARTY_COLORS[index % len(PARTY_COLORS)])
-                draw_adventurer(surface, x, feet, step, direction, color, member.variant, member.class_id)
+                draw_adventurer(surface, x, feet, step, 1, color, member.variant, member.class_id)
             if phase == "boss" and beat == 4:
                 trail = "#85e5f4" if member.class_id in (3, 7) else "#f6d181"
                 y = 120 + offset_y
@@ -478,9 +477,9 @@ class Expedition:
         pygame.draw.polygon(surface, "#8b9960", [(x - 17, 110), (x - 25, 97 + sway),
                                                    (x - 20, 87), (x - 5, 104), (x + 15, 104),
                                                    (x + 26, 93 - sway), (x + 22, 110)])
-        for delta in (-8, 6):
-            pygame.draw.rect(surface, "#f0c576", (x + delta, 114, 4, 3))
-        pygame.draw.line(surface, "#393d37", (x - 7, 122), (x + 7, 122), 2)
+        pygame.draw.polygon(surface, "#70865a", [(x - 15, 111), (x - 23, 119), (x - 15, 125)])
+        pygame.draw.rect(surface, "#f0c576", (x - 13, 114, 4, 3))
+        pygame.draw.line(surface, "#393d37", (x - 18, 122), (x - 6, 122), 2)
         if impact:
             pygame.draw.rect(surface, "#f6d181", (x - 23, 112, 3, 3))
             pygame.draw.rect(surface, "#f6d181", (x - 27, 108, 1, 2))
@@ -500,9 +499,16 @@ class Expedition:
     def draw(self, surface, seconds, snapshot, age=0):
         self.party.update(snapshot, seconds)
         phase = snapshot.phase
+        phase_key = (snapshot.adventure_id, phase)
+        if phase_key != self.phase_key:
+            self.phase_key = phase_key
+            self.phase_started = seconds
+        phase_seconds = seconds - self.phase_started
         distance = snapshot.progress * 3
         if phase == "journey":
             distance += int(seconds * 26)
+        elif phase == "return":
+            distance += int(phase_seconds * 26)
         dungeon_room = dungeon.BOSSES.get(snapshot.destination)
         if dungeon_room:
             floor, boss = dungeon_room
@@ -512,17 +518,18 @@ class Expedition:
 
         walker = phase in ("journey", "return")
         stride = (-1, 0, 1, 0)[int(seconds * 9) % 4] if walker else 0
-        hero_x = 103 + int(sin(seconds * 4) * 3)
+        hero_x = 103
+        if phase in ("journey", "encounter"):
+            hero_x += snapshot.progress // 2
         if phase == "boss":
             if dungeon_room:
                 dungeon_display.draw_boss(surface, boss, seconds)
             else:
                 self.draw_boss(surface, seconds, int(seconds * 8) % len(BOSS_LUNGE) == 4)
         elif phase == "encounter":
-            hero_x += 38
             self.draw_encounter(surface, seconds, snapshot.event)
         elif phase == "return":
-            hero_x += 22
+            hero_x += 22 + min(130, int(phase_seconds * 6))
             self.draw_return(surface, seconds, snapshot.boss_won)
         self.draw_party(surface, seconds, hero_x, stride, phase)
 

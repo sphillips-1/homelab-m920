@@ -21,6 +21,12 @@ def tinted_artwork(name, tint):
     return surface
 
 
+@lru_cache(maxsize=64)
+def left_facing_boss(name, tint=None):
+    sprite = tinted_artwork(name, tint) if tint else artwork(name)
+    return pygame.transform.flip(sprite, True, False)
+
+
 def draw_room(surface, floor, boss, phase, seconds):
     number = floor.get("art_floor", floor["number"])
     room = f'{boss.get("art", boss["id"])}-room' if phase == "boss" else f"floor-{number}"
@@ -43,7 +49,7 @@ def draw_boss(surface, boss, seconds):
     strike = max(0, 1 - 5 * abs(beat - .65))
     gear, move = boss["gear"], boss["move"]
     tint = pygame.Color(boss["tint"])
-    sprite = tinted_artwork(boss["art"], boss["tint"]) if "art" in boss else artwork(boss["id"])
+    sprite = left_facing_boss(boss.get("art", boss["id"]), boss["tint"] if "art" in boss else None)
     x = 235 - round(strike * (24 if gear in ("Shield", "Blade", "Clasp") else 7))
     y = 149 - round(abs(sin(seconds * 4)) * 3)
     pygame.draw.ellipse(surface, "#272432", (x - 24, 144, 48, 8))

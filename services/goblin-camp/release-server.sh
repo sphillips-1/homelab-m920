@@ -69,6 +69,7 @@ mkdir -p "$staged_server" "$backups"
 ln -s "$app/shared" "$stage/shared"
 cp -a "$module" "$staged_module"
 cp -a "$release/server/." "$staged_module/"
+cp -a "$release/camp_sprite_trial.py" "$staged_module/"
 cp -a "$release/web/camp.js" "$release/web/index.html" "$staged_module/web/"
 backup_db "$stage/staging.sqlite3"
 
