@@ -6,6 +6,7 @@ release=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 app="$HOME/goblin-village"
 server="$app/server/raspberry-pi"
 module="$server/cyd_world"
+pack="$app/sprite-pack/KayKit"
 python="$server/.venv/bin/python"
 db="$app/var/world.sqlite3"
 backups="$app/backups/goblin-camp"
@@ -48,6 +49,10 @@ finish() {
     if [[ "$status" != 0 && "$stopped" == true ]]; then
         echo "Restoring the previous Goblin Camp release" >&2
         systemctl --user stop "$unit"
+        if [[ -d "$stage/previous-pack" ]]; then
+            if [[ -d "$pack" ]]; then mv -- "$pack" "$stage/failed-pack"; fi
+            mv -- "$stage/previous-pack" "$pack"
+        fi
         if [[ -d "$stage/previous" ]]; then
             if [[ -d "$module" ]]; then mv -- "$module" "$stage/failed"; fi
             mv -- "$stage/previous" "$module"
@@ -71,6 +76,9 @@ cp -a "$module" "$staged_module"
 cp -a "$release/server/." "$staged_module/"
 cp -a "$release/camp_sprite_trial.py" "$staged_module/"
 cp -a "$release/web/camp.js" "$release/web/index.html" "$staged_module/web/"
+cp -a "$pack" "$stage/KayKit"
+cat_strips=("$release"/sprite-pack/KayKit/1-*.png)
+cp -- "${cat_strips[@]}" "$stage/KayKit/"
 backup_db "$stage/staging.sqlite3"
 
 PYTHONPATH="$staged_server" SDL_VIDEODRIVER=dummy "$python" -B - "$stage/staging.sqlite3" <<'PY'
@@ -87,8 +95,11 @@ from cyd_world.camp_players import CampPlayers
 from cyd_world.clock import WorldClock
 from cyd_world.database import WorldDatabase
 from cyd_world import dungeon, dungeon_display
+from cyd_world.camp_sprite_trial import load_kaykit_strips
 
 path = Path(sys.argv[1])
+cat_clips = load_kaykit_strips(path.parent / "KayKit", "1-")
+assert all(frame.get_bounding_rect() for frames in cat_clips.values() for frame in frames)
 app = create_app(path, advertise=False, camp_web_hosts=("localhost",))
 assert dungeon.LEVEL_CAP == 130 and len(dungeon.BOSSES) == 65
 surface = pygame.Surface((320, 180))
@@ -137,6 +148,8 @@ stopped=true
 backup_db "$backup"
 mv -- "$module" "$stage/previous"
 mv -- "$staged_module" "$module"
+mv -- "$pack" "$stage/previous-pack"
+mv -- "$stage/KayKit" "$pack"
 systemctl --user start "$unit"
 
 for attempt in {1..12}; do
@@ -147,6 +160,9 @@ for attempt in {1..12}; do
             "$python" -c 'import json, sys; assert json.load(sys.stdin)["clock_synchronized"]'
         curl -fsS --max-time 5 "$upstream/camp-web/camp.js" | cmp "$release/web/camp.js" -
         diff -qr "$release/server/art/dungeon" "$module/art/dungeon"
+        for asset in "${cat_strips[@]}"; do
+            cmp -- "$asset" "$pack/${asset##*/}"
+        done
         printf 'Release %s verified for world %s\n' "$GITHUB_SHA" "$expected_world"
         exit 0
     fi
