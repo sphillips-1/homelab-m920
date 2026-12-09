@@ -372,8 +372,8 @@ class Expedition:
         self.party = PartyPresentation()
         self.phase_key = None
         self.phase_started = 0
-        self.field_distance = 0.0
-        self.field_frame = None
+        self.corridor_distance = 0.0
+        self.corridor_frame = None
 
     @lru_cache(maxsize=128)
     def label(self, content, emphasized=False):
@@ -525,13 +525,13 @@ class Expedition:
                             if trail_fight[2] >= .18:
                                 party_phase = "skirmish"
                             break
-                if self.field_frame and self.field_frame[0] == phase_key:
+                if self.corridor_frame and self.corridor_frame[0] == phase_key:
                     if party_phase != "skirmish":
-                        self.field_distance += min(.15, max(0, seconds - self.field_frame[1])) * 36
+                        self.corridor_distance += min(.15, max(0, seconds - self.corridor_frame[1])) * 36
                 else:
-                    self.field_distance = snapshot.progress * 24
-                self.field_frame = phase_key, seconds
-                dungeon_display.draw_meadow(surface, self.field_distance)
+                    self.corridor_distance = snapshot.progress * 24
+                self.corridor_frame = phase_key, seconds
+                dungeon_display.draw_corridor(surface, floor, self.corridor_distance)
             else:
                 dungeon_display.draw_room(surface, floor, boss, phase, seconds)
         else:
@@ -584,7 +584,7 @@ class Expedition:
             if party_phase == "skirmish":
                 description = f"Fighting {trail_fight[0].lower()}"
             else:
-                description = "Crossing the meadow" if dungeon_room else "Traveling"
+                description = "Exploring the dungeon" if dungeon_room else "Traveling"
         elif phase == "encounter":
             description = snapshot.event or "Trail encounter"
         elif phase == "boss":

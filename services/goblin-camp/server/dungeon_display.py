@@ -1,4 +1,4 @@
-"""Meadow approaches, baked KayKit rooms, and expedition combat effects."""
+"""Scrolling corridors, baked KayKit rooms, and expedition combat effects."""
 
 from functools import lru_cache
 from math import pi, sin
@@ -32,39 +32,24 @@ def left_facing_boss(name, tint=None):
     return pygame.transform.flip(sprite, True, False)
 
 
-@lru_cache(maxsize=1)
-def meadow():
-    field = pygame.Surface((320, 180))
-    field.fill("#9fc6d2")
-    pygame.draw.circle(field, "#f8e4aa", (251, 53), 21)
-    for color, peaks in (
-        ("#8ca9a6", [(0, 99), (46, 77), (83, 89), (124, 55), (171, 87),
-                     (222, 68), (270, 91), (320, 76)]),
-        ("#719774", [(0, 106), (49, 92), (96, 104), (141, 83), (197, 101),
-                     (244, 94), (285, 80), (320, 96)]),
-    ):
-        pygame.draw.polygon(field, color, [*peaks, (320, 180), (0, 180)])
-    pygame.draw.rect(field, "#8eae64", (0, 113, 320, 67))
-    pygame.draw.rect(field, "#acac72", (0, 136, 320, 17))
-    pygame.draw.rect(field, "#bdba83", (0, 139, 320, 11))
-    return field
+@lru_cache(maxsize=16)
+def corridor_strip(number, tint):
+    name = f"floor-{number}"
+    room = tinted_artwork(name, tint) if tint else artwork(name)
+    width, height = room.get_size()
+    strip = pygame.Surface((width * 2, height))
+    strip.blit(room, (0, 0))
+    strip.blit(pygame.transform.flip(room, True, False), (width, 0))
+    return strip
 
 
-def draw_meadow(surface, distance):
-    surface.blit(meadow(), (0, 0))
-    for i in range(7):
-        x = (i * 53 - int(distance * .32)) % 320
-        y = 114 + i * 13 % 12
-        pygame.draw.ellipse(surface, "#799e5c", (x - 12, y, 25, 5))
-    for i in range(45):
-        x = (i * 71 - int(distance)) % 320
-        y = 116 + i * 17 % 63
-        if 136 <= y < 153:
-            pygame.draw.line(surface, "#a49e6b", (x, y), (x + 3, y))
-        else:
-            pygame.draw.lines(surface, "#688d51", False, [(x - 2, y - 3), (x, y), (x + 2, y - 4)])
-            if i % 4 == 0:
-                pygame.draw.rect(surface, ("#f5df9a", "#eee0e4")[i % 3 == 0], (x + 1, y - 5, 2, 2))
+def draw_corridor(surface, floor, distance):
+    strip = corridor_strip(floor.get("art_floor", floor["number"]), floor.get("tint"))
+    width = strip.get_width()
+    offset = int(distance) % width
+    surface.blit(strip, (-offset, 0))
+    if offset + surface.get_width() > width:
+        surface.blit(strip, (width - offset, 0))
 
 
 @lru_cache(maxsize=3)
