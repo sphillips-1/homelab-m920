@@ -127,6 +127,11 @@ if (path.parent / "server" / "raspberry-pi" / "cyd_world" / "art" / "tiny-rpg-ro
     sprites = load_camp_sprites(path.parent)
     assert all(sprites[slot, "Right", "Idle"] for slot in range(4))
     assert [len(sprites[slot, "Right", "Walking"]) for slot in range(4)] == [8, 9, 8, 8]
+    roster_art = path.parent / "server" / "raspberry-pi" / "cyd_world" / "art" / "tiny-rpg-roster"
+    for slot in (0, 1):
+        for clip in ("Idle", "Walking"):
+            strip = pygame.image.load(str(roster_art / f"{slot}-{clip}.png"))
+            assert strip.get_bounding_rect(min_alpha=128).top >= 10, "Unexpected Ant or Cat headwear"
 app = create_app(path, advertise=False, camp_web_hosts=("localhost",))
 assert dungeon.LEVEL_CAP == 130 and len(dungeon.BOSSES) == 65
 surface = pygame.Surface((320, 180))
