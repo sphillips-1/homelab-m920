@@ -1,5 +1,8 @@
 """Load optional sprite packs for the camp display."""
 
+from os import environ
+from pathlib import Path
+
 import pygame
 
 
@@ -117,6 +120,13 @@ def load_kaykit_strips(folder, prefix=""):
 
 
 def load_camp_sprites(pack):
+    base = _load_base_camp_sprites(pack) if pack else None
+    configured = environ.get("CYD_CAMP_TINY_RPG_ROSTER")
+    roster = Path(configured) if configured else Path(__file__).with_name("art") / "tiny-rpg-roster"
+    return apply_tiny_rpg_roster(base, roster) if configured or roster.is_dir() else base
+
+
+def _load_base_camp_sprites(pack):
     kaykit = pack / "KayKit"
     if kaykit.is_dir():
         sprites = {
@@ -164,3 +174,27 @@ def load_camp_sprites(pack):
                 frames = tuple(add_headwear(frame, variant, direction) for frame in frames)
             sprites[slot, direction, action] = frames
     return sprites
+
+
+def apply_tiny_rpg_roster(sprites, folder):
+    """Replace three durable slots and keep the base pack for all other sprites."""
+    replacements = {0: 8, 1: 9, 3: 8}
+    result = {key: frames for key, frames in (sprites or {}).items() if key[0] not in replacements}
+    for slot, walk_count in replacements.items():
+        for action, count in (("Idle", 6), ("Walking", walk_count)):
+            path = folder / f"{slot}-{action}.png"
+            strip = pygame.image.load(str(path))
+            width, height = strip.get_size()
+            if width % count:
+                raise ValueError(f"Invalid {count}-frame Camp strip: {path}")
+            cell = width // count
+            # Match the camp's display scale while preserving each strip's baseline.
+            size = (round(52 * cell / height), 52)
+            right = tuple(
+                pygame.transform.scale(strip.subsurface((i * cell, 0, cell, height)), size)
+                for i in range(count)
+            )
+            left = tuple(pygame.transform.flip(frame, True, False) for frame in right)
+            for direction, frames in (("Right", right), ("Left", left), ("Front", right), ("Back", left)):
+                result[slot, direction, action] = frames
+    return result

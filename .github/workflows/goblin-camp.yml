@@ -22,6 +22,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Stage, install, and verify the camp server
+        env:
+          CAMP_TINY_RPG_ROSTER_ZIP: ${{ secrets.CAMP_TINY_RPG_ROSTER_ZIP }}
         run: bash services/goblin-camp/release-server.sh
       - name: Back up and reset the four goblins
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[reset-camp-2026-12-08]')

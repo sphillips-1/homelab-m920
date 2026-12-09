@@ -75,6 +75,29 @@ ln -s "$app/shared" "$stage/shared"
 cp -a "$module" "$staged_module"
 cp -a "$release/server/." "$staged_module/"
 cp -a "$release/camp_sprite_trial.py" "$staged_module/"
+if [[ -n "${CAMP_TINY_RPG_ROSTER_ZIP:-}" ]]; then
+    "$python" - "$staged_module/art/tiny-rpg-roster" <<'PY'
+from base64 import b64decode
+from io import BytesIO
+from os import environ
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+folder = Path(sys.argv[1])
+names = {f"{slot}-{clip}.png" for slot in (0, 1, 3) for clip in ("Idle", "Walking")}
+with ZipFile(BytesIO(b64decode(environ["CAMP_TINY_RPG_ROSTER_ZIP"], validate=True))) as bundle:
+    entries = bundle.infolist()
+    if len(entries) != len(names) or {item.filename for item in entries} != names:
+        raise SystemExit("Unexpected roster artwork archive contents")
+    if any(item.file_size > 64 * 1024 for item in entries):
+        raise SystemExit("Roster artwork exceeds the expected size")
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        (folder / name).write_bytes(bundle.read(name))
+PY
+    unset CAMP_TINY_RPG_ROSTER_ZIP
+fi
 cp -a "$release/web/camp.js" "$release/web/index.html" "$staged_module/web/"
 cp -a "$pack" "$stage/KayKit"
 cat_strips=("$release"/sprite-pack/KayKit/1-*.png)
@@ -95,11 +118,15 @@ from cyd_world.camp_players import CampPlayers
 from cyd_world.clock import WorldClock
 from cyd_world.database import WorldDatabase
 from cyd_world import dungeon, dungeon_display
-from cyd_world.camp_sprite_trial import load_kaykit_strips
+from cyd_world.camp_sprite_trial import load_camp_sprites, load_kaykit_strips
 
 path = Path(sys.argv[1])
 cat_clips = load_kaykit_strips(path.parent / "KayKit", "1-")
 assert all(frame.get_bounding_rect() for frames in cat_clips.values() for frame in frames)
+if (path.parent / "server" / "raspberry-pi" / "cyd_world" / "art" / "tiny-rpg-roster").is_dir():
+    sprites = load_camp_sprites(path.parent)
+    assert all(sprites[slot, "Right", "Idle"] for slot in range(4))
+    assert [len(sprites[slot, "Right", "Walking"]) for slot in (0, 1, 3)] == [8, 9, 8]
 app = create_app(path, advertise=False, camp_web_hosts=("localhost",))
 assert dungeon.LEVEL_CAP == 130 and len(dungeon.BOSSES) == 65
 surface = pygame.Surface((320, 180))
