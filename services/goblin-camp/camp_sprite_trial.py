@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pygame
 
+from .dungeon import RECRUIT_ART
+
 
 SOLDIER_SKIN = {
     "#f2dad2": "#b8d08a",
@@ -123,7 +125,43 @@ def load_camp_sprites(pack):
     base = _load_base_camp_sprites(pack) if pack else None
     configured = environ.get("CYD_CAMP_TINY_RPG_ROSTER")
     roster = Path(configured) if configured else Path(__file__).with_name("art") / "tiny-rpg-roster"
-    return apply_tiny_rpg_roster(base, roster) if configured or roster.is_dir() else base
+    if configured or roster.is_dir():
+        base = apply_tiny_rpg_roster(base, roster)
+
+    configured_recruits = environ.get("CYD_CAMP_TINY_RPG_RECRUITS")
+    pack_characters = pack / "Characters(100x100 split)" if pack else None
+    if configured_recruits:
+        recruits = Path(configured_recruits)
+    elif pack_characters and pack_characters.is_dir():
+        recruits = pack_characters
+    else:
+        bundled = Path(__file__).with_name("art") / "tiny-rpg-recruits"
+        recruits = bundled if bundled.is_dir() else Path(__file__).resolve().parents[1] / "var" / "tiny-rpg-recruits"
+    if configured_recruits or recruits.is_dir():
+        return {**(base or {}), **load_recruit_sprites(recruits)}
+    return base
+
+
+def load_recruit_sprites(folder):
+    sprites = {}
+    for class_id, (_, asset) in RECRUIT_ART.items():
+        strips = {}
+        for action, suffix in (("Idle", "Idle"), ("Walking", "Walk")):
+            path = folder / asset / asset / f"{asset}_{suffix}.png"
+            if suffix == "Walk" and not path.is_file():
+                path = path.with_name(f"{asset}_Walk01.png")
+            sheet = pygame.image.load(str(path))
+            width, height = sheet.get_size()
+            if height != 100 or width % 100:
+                raise ValueError(f"Expected 100×100 sprite cells in {path}")
+            strips[action] = [sheet.subsurface((x, 0, 100, 100)) for x in range(0, width, 100)]
+        bounds = [frame.get_bounding_rect() for frames in strips.values() for frame in frames]
+        crop = bounds[0].unionall(bounds[1:])
+        for action, frames in strips.items():
+            right = tuple(frame.subsurface(crop).copy() for frame in frames)
+            sprites[class_id, "Right", action] = right
+            sprites[class_id, "Left", action] = tuple(pygame.transform.flip(frame, True, False) for frame in right)
+    return sprites
 
 
 def _load_base_camp_sprites(pack):

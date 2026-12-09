@@ -27,7 +27,19 @@ function select(index) {
   byId("player-name").focus();
 }
 
-const seats = Array.from({length: 4}, (_, index) => {
+const seats = [];
+
+function updatePlayers(next) {
+  players = [];
+  next.forEach(player => {
+    const index = player.seat - 1;
+    players[index] = player;
+    seats[index] ??= createSeat(index);
+  });
+  if (selected !== null && !players[selected]) selected = null;
+}
+
+function createSeat(index) {
   const goblin = element("button", "", "scene-target");
   const entry = element("button");
   const name = element("strong");
@@ -37,10 +49,12 @@ const seats = Array.from({length: 4}, (_, index) => {
     button.hidden = true;
     button.addEventListener("click", () => select(index));
   }
-  clearing.append(goblin);
+  clearing.prepend(goblin);
+  entry.dataset.slot = index;
   roster.append(entry);
+  roster.append(...[...roster.children].sort((a, b) => Number(a.dataset.slot) - Number(b.dataset.slot)));
   return {goblin, entry, name, status};
-});
+}
 const preview = element("button", "", "scene-target");
 preview.hidden = true;
 preview.addEventListener("click", () => {
@@ -113,7 +127,7 @@ function connectScene() {
     }
   });
   socket.addEventListener("close", () => {
-    for (const {goblin} of seats) goblin.hidden = true;
+    seats.forEach(({goblin}) => goblin.hidden = true);
     preview.hidden = true;
     setTimeout(connectScene, 2000);
   });
@@ -123,12 +137,15 @@ function render() {
   seats.forEach(({goblin, entry, name, status}, index) => {
     const player = players[index];
     entry.hidden = !player;
-    if (!player) return;
+    if (!player) {
+      goblin.hidden = true;
+      return;
+    }
     goblin.setAttribute("aria-label", player.name);
     goblin.setAttribute("aria-pressed", selected === index);
     entry.setAttribute("aria-pressed", selected === index);
     name.textContent = player.name;
-    status.textContent = player.class_name + " · Level " + player.level +
+    status.textContent = player.class_name +
       (player.lines[0] && player.kind !== "details" ? " · " + player.lines[0] : "");
   });
 
@@ -136,7 +153,7 @@ function render() {
   menu.hidden = !player;
   if (!player) return;
   byId("player-name").textContent = player.name;
-  byId("player-class").textContent = player.class_name + " · Level " + player.level + " · " + player.xp + " XP";
+  byId("player-class").textContent = player.class_name;
   const signature = JSON.stringify([selected, player.lines, player.options]);
   if (renderedMenu !== signature) {
     renderedMenu = signature;
@@ -184,7 +201,7 @@ async function refresh() {
   try {
     const camp = await json("/api/v1/camp?dungeon=true");
     if (version !== pollVersion) return;
-    players = camp.players;
+    updatePlayers(camp.players);
     updateConnection(true);
   } catch {
     if (version !== pollVersion) return;
@@ -204,8 +221,10 @@ async function send(action, seat, revision) {
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({seat, action, revision}),
     });
-    players = camp.players;
-    if (selected === seat - 1 && ["training", "expedition"].includes(players[selected].kind)) closeMenu();
+    updatePlayers(camp.players);
+    if (action.startsWith("fight-") && players[seat - 1].kind === "expedition") {
+      expedition = true;
+    }
   } catch {
     updateConnection(false);
   } finally {

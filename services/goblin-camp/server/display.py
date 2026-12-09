@@ -56,6 +56,8 @@ class Snapshot:
     party: tuple[PartyMember, ...] = ()
     party_size: int = 1
     loot_multiplier: float = 1.0
+    tribe: bool = False
+    required_party_size: int | None = None
 
 
 def read_party(adventure):
@@ -128,7 +130,8 @@ def parse_snapshot(adventure):
         raise ValueError("Invalid expedition snapshot")
     roster, party_size, multiplier = read_party(adventure)
     return Snapshot(destination, phase, progress, remaining, boss_won, event, level,
-                    adventure_id, roster, party_size, multiplier)
+                    adventure_id, roster, party_size, multiplier, bool(adventure.get("tribe_rules")),
+                    adventure.get("required_party_size"))
 
 
 class Poller:
@@ -388,7 +391,16 @@ class Expedition:
         surface.blit(label, (right - label.get_width(), y))
 
     def draw_party(self, surface, seconds, hero_x, stride, phase):
-        for (index, member), (offset_x, offset_y) in reversed(list(zip(self.party.visible(seconds), FORMATION))):
+        tribe = self.party.snapshot.tribe
+        if tribe:
+            members = list(enumerate(self.party.members))
+            columns = min(11, len(members))
+            formation = [(12 * (index % columns - columns + 1), 8 * (index // columns) - 20)
+                         for index, _ in members]
+            poses = zip(members, formation)
+        else:
+            poses = reversed(list(zip(self.party.visible(seconds), FORMATION)))
+        for (index, member), (offset_x, offset_y) in poses:
             x = hero_x + offset_x
             step = stride if index % 2 == 0 else -stride
             walking = phase in ("journey", "return")
@@ -406,8 +418,13 @@ class Expedition:
                     walking = True
             feet = 146 + offset_y
             sprite = self.party_sprite(member, 1, walking, seconds) if self.party_sprite else None
+            if tribe and index and sprite is None:
+                scout = pygame.Surface((40, 43), pygame.SRCALPHA)
+                color = rgb565(CYD_PALETTE[member.palette]) if member.palette is not None else PARTY_COLORS[0]
+                draw_adventurer(scout, 20, 40, step, 1, color, member.variant, member.class_id)
+                sprite = pygame.transform.scale(scout, (17, 19))
             if sprite is not None:
-                lift = abs(step) if fighting else 0
+                lift = abs(step) if fighting or (tribe and index and walking) else 0
                 surface.blit(sprite, sprite.get_rect(midbottom=(x, feet - lift)))
             else:
                 color = (rgb565(CYD_PALETTE[member.palette]) if member.palette is not None
@@ -424,7 +441,9 @@ class Expedition:
         members = self.party.members
         labels = []
         for index, member in enumerate(members[:len(FORMATION)]):
-            label = f"{member.name or f'#{index + 1}'} Lv {member.level}"
+            label = member.name or f"#{index + 1}"
+            if not self.party.snapshot.tribe:
+                label += f" Lv {member.level}"
             remaining = len(members) - index - 1
             suffix = f"  +{remaining} more" if remaining else ""
             candidate = " / ".join((*labels, label)) + suffix
@@ -557,6 +576,8 @@ class Expedition:
         elif phase == "return":
             hero_x += 22 + min(130, int(phase_seconds * 6))
             self.draw_return(surface, seconds, snapshot.boss_won)
+        if snapshot.tribe:
+            hero_x += max(0, 16 + 12 * (min(snapshot.party_size, 11) - 1) - 103)
         self.draw_party(surface, seconds, hero_x, stride, party_phase)
 
         pygame.draw.rect(surface, "#253747", (7, 6, 306, 69), border_radius=3)
@@ -570,7 +591,12 @@ class Expedition:
         minutes, remainder = divmod(remaining, 60)
         timer = "Reconnecting" if stale else f"ETA {minutes:02}:{remainder:02}"
         self.write_right(surface, timer, 305, 11)
-        loot_bonus = f"Loot +{round((snapshot.loot_multiplier - 1) * 100)}%"
+        if snapshot.required_party_size is not None:
+            loot_bonus = f"Needs {snapshot.required_party_size}"
+        elif snapshot.tribe:
+            loot_bonus = f"Support +{(snapshot.party_size - 1) * dungeon.RECRUIT_POWER}"
+        else:
+            loot_bonus = f"Loot +{round((snapshot.loot_multiplier - 1) * 100)}%"
         self.write_right(surface, f"{snapshot.progress}%   {loot_bonus}", 305, 32)
         pygame.draw.rect(surface, "#435667", (14, 64, 291, 4))
         pygame.draw.rect(surface, "#d6bb75", (14, 64, 291 * snapshot.progress // 100, 4))

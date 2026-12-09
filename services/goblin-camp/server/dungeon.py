@@ -40,6 +40,35 @@ for number, name, hub, tint, art_floor, names, loot in CONTENT["deeper_floors"]:
         "number": number, "name": name, "hub": hub, "bosses": bosses,
         "art_floor": art_floor, "tint": tint,
     }
+TRIBE_RULES_VERSION = 2
+RECRUIT_POWER = 5
+# Class IDs are independent of the earlier evolution catalog and save slots.
+RECRUIT_ART = {
+    40: ("Archer", "Archer"),
+    41: ("Orc", "Orc"),
+    42: ("Soldier", "Soldier"),
+    43: ("Swordsman", "Swordsman"),
+    44: ("Skeleton", "Skeleton"),
+    45: ("Priest", "Priest"),
+    46: ("Lancer", "Lancer"),
+    47: ("Skeleton Archer", "Skeleton Archer"),
+    48: ("Wizard", "Wizard"),
+    49: ("Armored Axeman", "Armored Axeman"),
+    50: ("Knight", "Knight"),
+    51: ("Armored Orc", "Armored Orc"),
+    52: ("Greatsword Skeleton", "Greatsword Skeleton"),
+    53: ("Armored Skeleton", "Armored Skeleton"),
+    54: ("Elite Orc", "Elite Orc"),
+    55: ("Knight Templar", "Knight Templar"),
+    56: ("Necromancer", "Necromancer"),
+    57: ("Orc Rider", "Orc rider"),
+}
+RECRUIT_CLASS_UNLOCKS = {
+    1: (40, 41, 42, 43, 44),
+    4: (45, 46, 47, 48),
+    7: (49, 50, 51, 52),
+    10: (53, 54, 55, 56, 57),
+}
 LEVEL_CAP = max(FLOORS) * 10
 BOSSES = {
     f'dungeon_{boss["id"]}': (floor, boss)
@@ -56,6 +85,50 @@ def progress(db):
     return unlocked, defeated
 
 
+def floor_party_size(number):
+    return 1 + 3 * (number - 1)
+
+
+def required_party_size(floor, boss):
+    return floor_party_size(floor["number"]) + floor["bosses"].index(boss)
+
+
+def recruit_classes(floor):
+    return tuple(class_id for unlock_floor, classes in RECRUIT_CLASS_UNLOCKS.items()
+                 if unlock_floor <= floor for class_id in classes)
+
+
+def recruits(db):
+    return db.execute("SELECT * FROM camp_recruits WHERE present = 1 ORDER BY seat").fetchall()
+
+
+def recruit_member(row):
+    return {"adventurer_id": f'camp-recruit-{row["seat"]}', "name": row["name"],
+            "level": 1, "class_id": row["class_id"], "variant": "ant" if row["seat"] % 2 else "cat",
+            "palette": row["seat"] % 8}
+
+
+def settle_tribe(db, plan, won, rng):
+    if won:
+        boss = plan["dungeon_boss_id"]
+        row = db.execute("SELECT * FROM camp_recruits WHERE boss_id = ?", (boss,)).fetchone()
+        if row is None:
+            seat = db.execute("SELECT COALESCE(MAX(seat), 4) + 1 FROM camp_recruits").fetchone()[0]
+            name = f'{plan["boss_name"]}’s Scout'
+            class_id = rng.choice(recruit_classes(plan["dungeon_floor"]))
+            db.execute("INSERT INTO camp_recruits(seat, boss_id, name, present, class_id) VALUES (?, ?, ?, 1, ?)",
+                       (seat, boss, name, class_id))
+            return {"rescued": name, "recruit_class_id": class_id}
+        db.execute("UPDATE camp_recruits SET present = 1 WHERE seat = ?", (row["seat"],))
+        return {"rescued": row["name"], "recruit_class_id": row["class_id"]}
+    if plan["recruits"]:
+        lost = plan["recruits"][-1]
+        db.execute("UPDATE camp_recruits SET present = 0 WHERE seat = ?",
+                   (int(lost["adventurer_id"].rsplit("-", 1)[1]),))
+        return {"lost": lost["name"]}
+    return {}
+
+
 def player_defeats(db, adventurer, after_serial):
     return {
         row[0] for row in db.execute("""
@@ -69,13 +142,13 @@ def player_defeats(db, adventurer, after_serial):
     }
 
 
-def plan(db, destination, rng, now, journey_plan):
+def plan(db, destination, rng, now, journey_plan, *, use_keys=True):
     floor, boss = BOSSES[destination]
     number = floor["number"]
     carriers = [entry["id"] for entry in floor["bosses"]]
-    row = db.execute("SELECT boss_id FROM dungeon_keys WHERE floor = ?", (number,)).fetchone()
+    row = db.execute("SELECT boss_id FROM dungeon_keys WHERE floor = ?", (number,)).fetchone() if use_keys else None
     carrier = None
-    if row is None and number < max(FLOORS):
+    if use_keys and row is None and number < max(FLOORS):
         carrier = rng.choice(carriers)
         db.execute("INSERT INTO dungeon_keys VALUES (?, ?)", (number, carrier))
     elif row is not None:

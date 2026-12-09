@@ -98,7 +98,39 @@ with ZipFile(BytesIO(b64decode(environ["CAMP_TINY_RPG_ROSTER_ZIP"], validate=Tru
 PY
     unset CAMP_TINY_RPG_ROSTER_ZIP
 fi
-cp -a "$release/web/camp.js" "$release/web/index.html" "$staged_module/web/"
+PYTHONPATH="$staged_server" "$python" - "$staged_module/art/tiny-rpg-recruits" "$stage/recruit-art.sha256" <<'PY'
+from base64 import b64decode
+from hashlib import sha256
+from io import BytesIO
+from os import environ
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+from cyd_world.dungeon import RECRUIT_ART
+
+folder, manifest = map(Path, sys.argv[1:])
+raw = b64decode("".join(environ[f"CAMP_TINY_RPG_RECRUITS_V1_{i}"] for i in (1, 2)), validate=True)
+if sha256(raw).hexdigest() != "20a4b0863e2fdaebf2b40a084a27b64ceb4118fc2df6d7504dac184e0a0777c4":
+    raise SystemExit("Recruit artwork bundle failed its checksum")
+expected = {
+    f"{asset}/{asset}/{asset}_{suffix}.png"
+    for _, asset in RECRUIT_ART.values()
+    for suffix in ("Idle", "Walk01" if asset in {"Lancer", "Knight Templar"} else "Walk")
+}
+with ZipFile(BytesIO(raw)) as bundle, manifest.open("w", encoding="utf-8") as checksums:
+    files = bundle.infolist()
+    if len(files) != len(expected) or {item.filename for item in files} != expected:
+        raise SystemExit("Unexpected recruit artwork archive contents")
+    for filename in sorted(expected):
+        data = bundle.read(filename)
+        path = folder / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        checksums.write(f"{sha256(data).hexdigest()}  {filename}\n")
+PY
+unset CAMP_TINY_RPG_RECRUITS_V1_1 CAMP_TINY_RPG_RECRUITS_V1_2
+cp -a "$release/web/camp.js" "$release/web/camp.css" "$release/web/index.html" "$staged_module/web/"
 cp -a "$pack" "$stage/KayKit"
 cat_strips=("$release"/sprite-pack/KayKit/1-*.png)
 cp -- "${cat_strips[@]}" "$stage/KayKit/"
@@ -132,8 +164,12 @@ if (path.parent / "server" / "raspberry-pi" / "cyd_world" / "art" / "tiny-rpg-ro
         for clip in ("Idle", "Walking"):
             strip = pygame.image.load(str(roster_art / f"{slot}-{clip}.png"))
             assert strip.get_bounding_rect(min_alpha=128).top >= 10, "Unexpected Ant or Cat headwear"
-app = create_app(path, advertise=False, camp_web_hosts=("localhost",))
-assert dungeon.LEVEL_CAP == 130 and len(dungeon.BOSSES) == 65
+sprites = load_camp_sprites(path.parent)
+for class_id in dungeon.RECRUIT_ART:
+    for action in ("Idle", "Walking"):
+        assert all(frame.get_bounding_rect() for frame in sprites[class_id, "Right", action])
+app = create_app(path, advertise=False, camp_web_hosts=("localhost",), camp_web_sprite_pack=path.parent)
+assert len(dungeon.BOSSES) == 65
 surface = pygame.Surface((320, 180))
 for floor, boss in dungeon.BOSSES.values():
     dungeon_display.draw_room(surface, floor, boss, "boss", 1.4)
@@ -148,31 +184,24 @@ adventures = AdventureStore(world, clock)
 camp = CampPlayers(world, adventures)
 camp.initialize()
 roster = camp.snapshot(browser_dungeon=True)
-assert len(roster) == 4
+assert [seat["seat"] for seat in roster[:4]] == [1, 2, 3, 4]
 with world.connection() as db:
-    assert db.execute("""
-        SELECT COUNT(*) FROM camp_players
-        WHERE json_extract(state, '$.save_version') = 3
-          AND json_type(state, '$.boss_reset_serial') = 'integer'
-    """).fetchone()[0] == 4
-    unlocked, _ = dungeon.progress(db)
-    defeats = {
-        p["id"]: dungeon.player_defeats(db, p["id"], p["boss_reset_serial"])
-        for p in (json.loads(row[0]) for row in db.execute("SELECT state FROM camp_players"))
-    }
-for seat, player in enumerate(roster, 1):
+    recruits = dungeon.recruits(db)
+    assert len(roster) == 4 + len(recruits)
+    assert all(recruit["class_id"] in dungeon.RECRUIT_ART for recruit in recruits)
+rescued = {recruit["boss_id"] for recruit in recruits}
+for seat, player in enumerate(roster[:4], 1):
+    assert player["xp"] == 0
     if "dungeon" not in dict(player["options"]):
         continue
     command = SimpleNamespace(seat=seat, revision=player["revision"], action="dungeon")
     picker = camp.snapshot(command, browser_dungeon=True)[seat - 1]
     available = {
         f"floor-{number}" for number, floor in dungeon.FLOORS.items()
-        if number <= unlocked and any(
-            f'dungeon_{boss["id"]}' not in defeats[f"pi-camp-{seat}-novice"] for boss in floor["bosses"]
-        )
+        if dungeon.floor_party_size(number) <= 1 + len(recruits)
+        and any(boss["id"] not in rescued for boss in floor["bosses"])
     }
     assert set(dict(picker["options"])) == available | {"cancel"}
-    assert not any("Locked" in line for line in picker["lines"])
 PY
 
 systemctl --user stop "$unit"
@@ -187,7 +216,8 @@ systemctl --user start "$unit"
 for attempt in {1..12}; do
     if systemctl --user is-active --quiet "$unit" && [[ "$(world_id)" == "$expected_world" ]]; then
         curl -fsS --max-time 5 "$upstream/api/v1/camp?dungeon=true" |
-            "$python" -c 'import json, sys; p = json.load(sys.stdin)["players"]; assert len(p) == 4 and all("evolution_rank" in v for v in p)'
+            "$python" -c 'import json, sys; p = json.load(sys.stdin)["players"]; assert [v["seat"] for v in p[:4]] == [1, 2, 3, 4] and all(v["xp"] == 0 for v in p[:4])'
+        (cd "$module/art/tiny-rpg-recruits" && sha256sum --quiet --check "$stage/recruit-art.sha256")
         curl -fsS --max-time 5 "$upstream/api/v1/time" |
             "$python" -c 'import json, sys; assert json.load(sys.stdin)["clock_synchronized"]'
         curl -fsS --max-time 5 "$upstream/camp-web/camp.js" | cmp "$release/web/camp.js" -

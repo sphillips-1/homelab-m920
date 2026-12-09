@@ -380,10 +380,21 @@ class CampGame:
             return frames[int(seconds * (10 if walking else 4)) % len(frames)]
         return None
 
+    def recruit_sprite(self, seat, palette, class_id, facing_left, walking, seconds, height):
+        frame = self.sprite_frame(class_id, "Left" if facing_left else "Right", walking, seconds)
+        if frame is None:
+            head = CAMP_HEADS[(seat - 1) % len(CAMP_HEADS)]
+            frame = camp_goblin(head, palette, class_id, facing_left)
+        size = (max(1, round(height * frame.get_width() / frame.get_height())), height)
+        return pygame.transform.scale(frame, size)
+
     def expedition_sprite(self, member, facing, walking, seconds):
         slot = CAMP_SLOTS.get(member.adventurer_id)
         if slot is None:
-            return None
+            if not member.adventurer_id.startswith("camp-recruit-"):
+                return None
+            seat = int(member.adventurer_id.rsplit("-", 1)[1])
+            return self.recruit_sprite(seat, member.palette or 0, member.class_id, facing == -1, walking, seconds, 19)
         direction = "Left" if facing == -1 else "Right"
         sprite = self.sprite_frame(slot, direction, walking, seconds, member.class_id)
         if sprite is None:
@@ -428,7 +439,9 @@ class CampGame:
             self.write(surface, "Connecting to camp", 14, 12)
             return
 
-        if self.selected is not None and players[self.selected]["kind"] in ("training", "expedition"):
+        players_by_slot = {player.get("seat", index + 1) - 1: player for index, player in enumerate(players)}
+        selected = players_by_slot.get(self.selected)
+        if self.selected is not None and (selected is None or selected["kind"] in ("training", "expedition")):
             self.selected = None
 
         self.update_scuffle(seconds, players)
@@ -491,6 +504,22 @@ class CampGame:
             if not training:
                 self.goblin_hits.append((position.union(badge).inflate(8, 6), index))
 
+        for slot, player in players_by_slot.items():
+            if slot < len(CAMP_HEADS) or player["kind"] == "expedition":
+                continue
+            column, row = divmod(slot - len(CAMP_HEADS), 6)
+            speed = seconds * 0.9 + slot
+            x = 65 + column * 48 + round(sin(speed) * 16)
+            feet = 158 + row * 30
+            sprite = self.recruit_sprite(slot + 1, player["palette"], player["class_id"],
+                                         sin(speed + 1.57) < 0, True, seconds, 32)
+            position = sprite.get_rect(midbottom=(x, feet - round(abs(sin(seconds * 9 + slot)) * 2)))
+            pygame.draw.ellipse(surface, "#3d4336", (x - 10, feet - 2, 20, 4))
+            if slot == self.selected:
+                pygame.draw.ellipse(surface, "#f1ca78", (x - 13, feet - 4, 26, 8), width=2)
+            surface.blit(sprite, position)
+            self.goblin_hits.append((position.inflate(4, 4), slot))
+
         if self.scuffle:
             self.draw_scuffle(surface, seconds)
         for position, caption in timers:
@@ -499,7 +528,7 @@ class CampGame:
             surface.blit(self.prompt_marker, marker)
 
         if self.selected is not None and self.draw_interaction_menu:
-            self.draw_menu(surface, players[self.selected], connected)
+            self.draw_menu(surface, players_by_slot[self.selected], connected)
 
 
 def run(windowed=False, api_url=DEFAULT_API_URL, sprite_pack=None):

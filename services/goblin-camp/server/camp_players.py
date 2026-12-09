@@ -77,6 +77,15 @@ class CampPlayers:
                     elapsed_ms INTEGER NOT NULL
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS camp_recruits (
+                    seat INTEGER PRIMARY KEY CHECK (seat > 4),
+                    boss_id TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    present INTEGER NOT NULL CHECK (present IN (0, 1)),
+                    class_id INTEGER
+                )
+            """)
             existing = {row["seat"] for row in db.execute("SELECT seat FROM camp_players")}
         seats = range(1, 5)
         for seat in seats:
@@ -86,6 +95,7 @@ class CampPlayers:
 
         with self.database.connection() as db:
             db.execute("BEGIN IMMEDIATE")
+            self.assign_existing_recruit_classes(db)
             players = {row["seat"]: json.loads(row["state"])
                        for row in db.execute("SELECT seat, state FROM camp_players")}
             reserved = {player["name"].casefold() for player in players.values()}
@@ -109,6 +119,16 @@ class CampPlayers:
                         )
                     """, (player["name"], player["id"]))
                 seen.add(player["name"].casefold())
+
+    def assign_existing_recruit_classes(self, db):
+        columns = {column["name"] for column in db.execute("PRAGMA table_info(camp_recruits)")}
+        if "class_id" not in columns:
+            db.execute("ALTER TABLE camp_recruits ADD COLUMN class_id INTEGER")
+        for row in db.execute("SELECT seat, boss_id, class_id FROM camp_recruits ORDER BY seat").fetchall():
+            if row["class_id"] not in dungeon.RECRUIT_ART:
+                floor, _ = dungeon.BOSSES[f'dungeon_{row["boss_id"]}']
+                class_id = self.rng.choice(dungeon.recruit_classes(floor["number"]))
+                db.execute("UPDATE camp_recruits SET class_id = ? WHERE seat = ?", (class_id, row["seat"]))
 
     def new_player(self, seat, name):
         return {
@@ -243,9 +263,12 @@ class CampPlayers:
                 upgraded[slot] = item["name"]
         return list(upgraded.values())
 
-    def settle(self, db, player, now):
+    def settle(self, db, player, now, tribe=False):
         activity = player["activity"]
         kind = activity["kind"]
+        if tribe and kind in ("train_preview", "training", "battle", "retreat", "evolution"):
+            player["activity"] = {"kind": "camp"}
+            return "At camp"
         if kind == "expedition":
             status = self.adventures._status(db, activity["id"], player["id"], now)
             reward = status["reward"]
@@ -253,28 +276,40 @@ class CampPlayers:
                 snapshot = status["adventure"]
                 remaining = snapshot["remaining_seconds"]
                 return f'{snapshot["phase"].title()} · {remaining // 60}:{remaining % 60:02}'
-            xp = self.grant_xp(player, reward["xp"])
-            player["artifacts"] = sorted(set(player["artifacts"] + reward["artifacts"]))
-            upgrades = self.equip_upgrades(player, reward["items"])
             db.execute("UPDATE expedition_rewards SET acknowledged = 1 WHERE serial = ?", (reward["serial"],))
-            player["activity"] = {"kind": "result", "label": f"Expedition complete · +{xp} XP",
-                                  "upgrades": upgrades, "artifacts": reward["artifacts"]}
+            player["activity"] = {"kind": "result", "label": "Expedition complete"}
+            if not tribe:
+                xp = self.grant_xp(player, reward["xp"])
+                player["artifacts"] = sorted(set(player["artifacts"] + reward["artifacts"]))
+                upgrades = self.equip_upgrades(player, reward["items"])
+                player["activity"].update(label=f"Expedition complete · +{xp} XP",
+                                          upgrades=upgrades, artifacts=reward["artifacts"])
             snapshot = status["adventure"]
             if snapshot["destination_id"] in dungeon.BOSSES:
                 _, boss = dungeon.BOSSES[snapshot["destination_id"]]
                 outcome = "Defeated" if snapshot["boss_won"] else "Retreated from"
-                player["activity"]["label"] = f'{outcome} {boss["name"]} · +{xp} XP'
-                key = db.execute("""
-                    SELECT dungeon_keys.floor FROM dungeon_keys
-                    JOIN dungeon_defeats USING (boss_id) WHERE expedition_id = ?
-                """, (activity["id"],)).fetchone()
-                if key:
-                    next_floor = key["floor"] + 1
-                    next_name = dungeon.FLOORS.get(next_floor, {}).get("name")
-                    player["activity"]["key_message"] = (
-                        f"Found the key · Floor {next_floor} unlocked"
-                        + (f" · {next_name}" if next_name else " · Opening in a future update")
-                    )
+                player["activity"]["label"] = f'{outcome} {boss["name"]}'
+                if not tribe:
+                    player["activity"]["label"] += f" · +{xp} XP"
+                if reward.get("rescued"):
+                    player["activity"]["tribe_message"] = f'Rescued {reward["rescued"]}'
+                    recruit = db.execute("SELECT class_id FROM camp_recruits WHERE boss_id = ?", (boss["id"],)).fetchone()
+                    if recruit is not None:
+                        player["activity"]["recruit_class_id"] = recruit["class_id"]
+                elif reward.get("lost"):
+                    player["activity"]["tribe_message"] = f'Lost {reward["lost"]} · Defeat their boss to rescue them again'
+                if not tribe:
+                    key = db.execute("""
+                        SELECT dungeon_keys.floor FROM dungeon_keys
+                        JOIN dungeon_defeats USING (boss_id) WHERE expedition_id = ?
+                    """, (activity["id"],)).fetchone()
+                    if key:
+                        next_floor = key["floor"] + 1
+                        next_name = dungeon.FLOORS.get(next_floor, {}).get("name")
+                        player["activity"]["key_message"] = (
+                            f"Found the key · Floor {next_floor} unlocked"
+                            + (f" · {next_name}" if next_name else " · Opening in a future update")
+                        )
         elif kind == "encounter":
             player["activity"] = {"kind": "camp"}
         elif kind in ("training", "battle", "retreat"):
@@ -290,18 +325,24 @@ class CampPlayers:
                 reward = -min(-reward, player["xp"])
                 player["xp"] += reward
             player["activity"] = {"kind": "result", "label": f'{activity["label"]} · {reward:+} XP'}
-        if player["activity"]["kind"] == "camp" and player["offers"]:
+        if not tribe and player["activity"]["kind"] == "camp" and player["offers"]:
             upgrades = self.equip_upgrades(player, player["offers"])
             player["offers"] = []
             if upgrades:
                 player["activity"] = {"kind": "result", "label": "Expedition loot", "upgrades": upgrades}
-        return player["activity"].get("label", "At camp" if now is not None else "Waiting for world clock")
+        label = player["activity"].get("label", "At camp" if now is not None else "Waiting for world clock")
+        if tribe and label.endswith(" XP"):
+            label = label.rsplit(" · ", 1)[0]
+        return label
 
-    def options(self, player, active, now, dungeon_progress, defeated):
+    def options(self, player, active, now, tribe, defeated):
         kind = player["activity"]["kind"]
+        if (tribe and kind == "expedition" and now is not None and active
+                and active.get("tribe_rules") and active["boss_won"] is None):
+            return [("retreat", "Run away")]
         if kind == "result":
             artifacts = player["activity"].get("artifacts", [])
-            if artifacts:
+            if artifacts and not tribe:
                 actions = [("ack", "Keep for later")]
                 if any(edge["artifact"] in artifacts for edge in self.evolve_options(player)):
                     actions.insert(0, ("details", "Review class choices"))
@@ -311,20 +352,22 @@ class CampPlayers:
             return [("train", "Start training"), ("cancel", "Back")] if now is not None else [("cancel", "Back")]
         if kind != "camp":
             return []
-        actions = [("details", "Stats")]
+        actions = [("details", "Tribe" if tribe else "Stats")]
         if now is not None:
-            actions.insert(0, ("preview", "Train"))
+            if not tribe:
+                actions.insert(0, ("preview", "Train"))
             if active is None:
-                actions.insert(1, ("dungeon" if dungeon_progress is not None else "start", "Expedition"))
-            elif active["joinable"] and active["destination_id"] not in defeated:
+                actions.insert(0 if tribe else 1, ("dungeon" if tribe else "start", "Expedition"))
+            elif not tribe and active["joinable"] and active["destination_id"] not in defeated:
                 actions.insert(1, (f'join-{active["id"]}', "Join party"))
         return actions
 
-    def perform(self, db, seat, player, action, now):
+    def perform(self, db, seat, player, action, now, tribe=False):
         activity = player["activity"]
-        attributes, bonuses = self.bonuses(player)
-        power = 3 * player["level"] + sum(attributes[:2]) // 2 + bonuses.get("combat", 0)
-        if action == "preview":
+        if action == "retreat":
+            self.adventures.retreat_tribe(db, activity["id"], now)
+        elif action == "preview":
+            _, bonuses = self.bonuses(player)
             option = self.starter["training"][0]
             training_bonus = bonuses.get("training_xp_percent", 0)
             if self.classes[player["class_id"]].get("passive") == "training":
@@ -361,15 +404,19 @@ class CampPlayers:
         else:
             request = {
                 "device_id": f"pi-camp-{seat}", "adventurer_id": player["id"], "protocol_version": 1,
-                "request_id": uuid4().hex, "level": player["level"], "combat_power": power + bonuses.get("boss", 0),
-                "name": player["name"],
-                "camp_effects": camp_classes.expedition_effects(player, attributes, bonuses),
-                "equipment_rarity": self.equipment_rarity,
-                "boss_reset_serial": player["boss_reset_serial"],
-                "eligible_artifacts": [edge["artifact"] for edge in self.rpg["evolutions"]
-                                       if edge["from"] == player["class_id"]
-                                       and edge["artifact"] not in player["artifacts"]],
+                "request_id": uuid4().hex, "name": player["name"], "tribe_rules": tribe,
             }
+            if not tribe:
+                attributes, bonuses = self.bonuses(player)
+                power = 3 * player["level"] + sum(attributes[:2]) // 2
+                request.update(
+                    level=player["level"], combat_power=power + bonuses.get("combat", 0) + bonuses.get("boss", 0),
+                    camp_effects=camp_classes.expedition_effects(player, attributes, bonuses),
+                    equipment_rarity=self.equipment_rarity, boss_reset_serial=player["boss_reset_serial"],
+                    eligible_artifacts=[edge["artifact"] for edge in self.rpg["evolutions"]
+                                        if edge["from"] == player["class_id"]
+                                        and edge["artifact"] not in player["artifacts"]],
+                )
             db.execute("""
                 INSERT INTO adventurer_appearances VALUES (?, ?, ?, ?)
                 ON CONFLICT(adventurer_id) DO UPDATE SET class_id = excluded.class_id
@@ -390,43 +437,60 @@ class CampPlayers:
             else:
                 player["activity"] = {"kind": "expedition", "id": result["adventure"]["id"]}
 
-    def view(self, seat, player, active, now, label, dungeon_progress, defeated):
-        options = self.options(player, active, now, dungeon_progress, defeated)
+    def view(self, seat, player, active, now, label, tribe, defeated):
+        options = self.options(player, active, now, tribe, defeated)
         lines = [label]
+        if tribe and player["activity"]["kind"] == "expedition" and options and defeated:
+            lines.append("Running away costs one rescued goblin")
         if player["activity"]["kind"] == "dungeon":
             options = [("cancel", "Back")]
-            if dungeon_progress is not None:
-                unlocked, _ = dungeon_progress
+            if tribe:
+                party_size = 1 + len(defeated)
                 number = player["activity"].get("floor")
                 if number is None:
-                    lines = ["Choose a dungeon floor"]
+                    lines = [f"Choose a dungeon floor · Party of {party_size}"]
+                    next_floor = None
                     for floor in dungeon.FLOORS.values():
                         number = floor["number"]
-                        if number > unlocked or all(
-                            f'dungeon_{boss["id"]}' in defeated for boss in floor["bosses"]
-                        ):
+                        if all(f'dungeon_{boss["id"]}' in defeated for boss in floor["bosses"]):
                             continue
+                        if party_size < dungeon.floor_party_size(number):
+                            next_floor = number
+                            break
                         title = f'Floor {number} · {floor["name"]}'
                         if now is not None and active is None:
                             options.append((f"floor-{number}", title))
-                    if len(options) == 1 and now is not None and active is None:
-                        lines = ["No floors with remaining bosses"]
+                    if next_floor is not None:
+                        lines.append(f"Floor {next_floor} opens with {dungeon.floor_party_size(next_floor)} goblins")
+                    elif len(options) == 1 and now is not None and active is None:
+                        lines = ["No floors with goblins to rescue"]
                 else:
                     floor = dungeon.FLOORS[number]
-                    lines = [f'{floor["name"]} · Levels {10 * number - 9}–{10 * number}']
+                    lines = [floor["name"], f"Expedition party · {party_size} goblin" + ("s" if party_size != 1 else "")]
                     options = [("dungeon", "Back to floors")]
+                    new_classes = dungeon.RECRUIT_CLASS_UNLOCKS.get(number, ())
+                    if number > 1 and new_classes:
+                        lines.append("New recruit classes · " + ", ".join(dungeon.RECRUIT_ART[i][0] for i in new_classes))
+                    floor_available = party_size >= dungeon.floor_party_size(number)
+                    if not floor_available:
+                        lines.append(f"This floor needs {dungeon.floor_party_size(number)} goblins")
                     for boss in floor["bosses"]:
                         title = f'{boss["name"]} · {boss["room"]}'
-                        if boss["artifact"]:
-                            title += f' · {self.artifacts[boss["artifact"]]}'
                         if f'dungeon_{boss["id"]}' in defeated:
-                            lines.append(f"{title} · Defeated")
-                        elif now is not None and active is None:
-                            options.append((f'fight-{boss["id"]}', title))
+                            lines.append(f"{title} · Goblin rescued")
+                        elif floor_available and now is not None and active is None:
+                            required = dungeon.required_party_size(floor, boss)
+                            requirement = f"Needs {required} goblin" + ("s" if required != 1 else "")
+                            options.append((f'fight-{boss["id"]}', f"{title} · {requirement}"))
                 if active is not None:
                     lines.append("An expedition is already underway")
                 elif now is None:
                     lines.append("Waiting for world clock")
+        elif tribe and player["activity"]["kind"] == "details":
+            options = [("cancel", "Back")]
+            scouts = len(defeated)
+            lines = [f"Camp roster · {4 + scouts} goblins",
+                     f"Expedition party · 1 leader and {scouts} rescued " + ("scout" if scouts == 1 else "scouts")]
         elif player["activity"]["kind"] == "details":
             options = [("cancel", "Back"), *(
                 (f'confirm-{edge["artifact"]}', f'{self.artifacts[edge["artifact"]]} → {self.classes[edge["to"]]["name"]}')
@@ -455,47 +519,62 @@ class CampPlayers:
         elif player["activity"]["kind"] == "result":
             upgrades = player["activity"].get("upgrades", [])
             artifacts = player["activity"].get("artifacts", [])
-            if upgrades:
+            if upgrades and not tribe:
                 lines.append("Equipped " + ", ".join(upgrades))
-            if artifacts:
+            if artifacts and not tribe:
                 lines.append("Class artifact found · " + ", ".join(self.artifacts[item] for item in artifacts))
-            if player["activity"].get("key_message"):
+            if not tribe and player["activity"].get("key_message"):
                 lines.append(player["activity"]["key_message"])
-        return {"name": player["name"], "gender": "girl" if seat == 4 else "boy",
-                "level": player["level"], "class_id": player["class_id"],
-                "evolution_rank": player["evolution_rank"],
-                "class_name": self.classes[player["class_id"]]["name"], "palette": player["palette"],
-                "variant": player["variant"], "xp": player["xp"], "revision": player["revision"],
+            if player["activity"].get("tribe_message"):
+                lines.append(player["activity"]["tribe_message"])
+            recruit_class = dungeon.RECRUIT_ART.get(player["activity"].get("recruit_class_id"))
+            if recruit_class:
+                lines.append(f"Recruit class · {recruit_class[0]}")
+        return {"seat": seat, "name": player["name"], "gender": "girl" if seat == 4 else "boy",
+                "level": 1 if tribe else player["level"], "class_id": player["class_id"],
+                "evolution_rank": 0 if tribe else player["evolution_rank"],
+                "class_name": "Leader" if tribe else self.classes[player["class_id"]]["name"],
+                "palette": player["palette"], "variant": player["variant"],
+                "xp": 0 if tribe else player["xp"], "revision": player["revision"],
                 "kind": player["activity"]["kind"], "lines": lines, "options": options,
-                "equipment": player["equipment"].copy()}
+                "equipment": {} if tribe else player["equipment"].copy()}
 
     def snapshot(self, command=None, *, controller_seat=None, browser_dungeon=False):
         with self.database.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             now = self.adventures._now()
             active = self.adventures._current(db, now)
-            dungeon_progress = dungeon.progress(db) if browser_dungeon else None
+            recruits = dungeon.recruits(db) if browser_dungeon else []
+            rescued_bosses = {f'dungeon_{row["boss_id"]}' for row in recruits}
             players = []
             for row in db.execute("SELECT * FROM camp_players ORDER BY seat").fetchall():
                 seat = row["seat"]
                 player = json.loads(row["state"])
                 original = json.dumps(player)
                 self.migrate_player(db, player)
-                label = self.settle(db, player, now)
-                defeated = dungeon.player_defeats(db, player["id"], player["boss_reset_serial"]) if (
-                    browser_dungeon or active and active["destination_id"] in dungeon.BOSSES
-                ) else set()
-                view = self.view(seat, player, active, now, label, dungeon_progress, defeated)
+                label = self.settle(db, player, now, browser_dungeon)
+                defeated = rescued_bosses
+                if not browser_dungeon and active and active["destination_id"] in dungeon.BOSSES:
+                    defeated = dungeon.player_defeats(db, player["id"], player["boss_reset_serial"])
+                view = self.view(seat, player, active, now, label, browser_dungeon, defeated)
                 if (command and command.seat == seat and command.revision == player["revision"]
                         and json.dumps(player) == original and command.action in dict(view["options"])):
-                    self.perform(db, seat, player, command.action, now)
+                    self.perform(db, seat, player, command.action, now, browser_dungeon)
                     active = self.adventures._current(db, now)
-                    label = self.settle(db, player, now)
-                if seat == controller_seat and now is not None:
+                    label = self.settle(db, player, now, browser_dungeon)
+                if seat == controller_seat and now is not None and not browser_dungeon:
                     self.credit_controller_time(db, seat, player, now)
                 if json.dumps(player) != original:
                     player["revision"] += 1
                     db.execute("UPDATE camp_players SET state = ? WHERE seat = ?", (json.dumps(player), seat))
                 players.append((seat, player, label, defeated))
-            return [self.view(seat, player, active, now, label, dungeon_progress, defeated)
-                    for seat, player, label, defeated in players]
+            views = [self.view(seat, player, active, now, label, browser_dungeon, defeated)
+                     for seat, player, label, defeated in players]
+            if browser_dungeon and controller_seat is None:
+                away = bool(active and active.get("tribe_rules"))
+                for row in recruits:
+                    member = dungeon.recruit_member(row)
+                    views.append({**member, "seat": row["seat"], "class_name": dungeon.RECRUIT_ART[member["class_id"]][0],
+                                  "kind": "expedition" if away else "camp", "options": [],
+                                  "lines": ["On expedition" if away else "Travels with the tribe"]})
+            return views

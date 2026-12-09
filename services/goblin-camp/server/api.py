@@ -101,7 +101,7 @@ def create_app(
         camp.initialize()
         world_id = db.read_world()["world_id"]
         discovery = Discovery(world_id, port, advertise_address) if advertise else nullcontext()
-        with discovery, AdventureTicker(adventures, camp.settle_discoveries):
+        with discovery, AdventureTicker(adventures, None if camp_web_hosts else camp.settle_discoveries):
             yield
 
     app = FastAPI(title="Goblin Village", version="1", lifespan=lifespan)
@@ -144,13 +144,13 @@ def create_app(
     def camp_snapshot(request: Request, dungeon: bool = False):
         check_camp_request(request)
         return {"protocol_version": 1, "players": camp.snapshot(
-            controller_seat=controller_seat(request), browser_dungeon=dungeon)}
+            controller_seat=controller_seat(request), browser_dungeon=dungeon or bool(camp_web_hosts))}
 
     @app.post("/api/v1/camp")
     def camp_action(request: Request, body: CampCommand, dungeon: bool = False):
         check_camp_request(request)
         return {"protocol_version": 1, "players": camp.snapshot(
-            body, controller_seat=controller_seat(request), browser_dungeon=dungeon)}
+            body, controller_seat=controller_seat(request), browser_dungeon=dungeon or bool(camp_web_hosts))}
 
     def check_handheld(device_id):
         if device_id.startswith("pi-camp-"):
@@ -163,6 +163,8 @@ def create_app(
         # The handheld adventure protocol has a level-50 ceiling. The camp scene
         # uses the internal snapshot, which carries the full browser levels.
         adventure = {**adventure, "level": min(50, adventure["level"])}
+        adventure.pop("tribe_rules", None)
+        adventure.pop("required_party_size", None)
         if include_party and "party" in adventure:
             adventure["party"] = [
                 {**member, "level": min(50, member["level"])} for member in adventure["party"]

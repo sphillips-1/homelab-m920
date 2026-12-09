@@ -98,6 +98,8 @@ class AdventureStore:
         }
 
     def _member_plan(self, db, request, plan):
+        if "required_party_size" in plan:
+            return {"level": 1, "name": request.get("name")}
         artifact_eligible = request.get("eligible_artifacts")
         prior_artifacts = {
             artifact
@@ -192,7 +194,13 @@ class AdventureStore:
             )
         ]
 
-    def _grant_rewards(self, db, expedition_id, plan, members, won):
+    def _grant_rewards(self, db, expedition_id, plan, members, won, tribe_result):
+        if "required_party_size" in plan:
+            db.execute(
+                "INSERT INTO expedition_rewards(expedition_id, adventurer_id, contents) VALUES (?, ?, ?)",
+                (expedition_id, members[0][0], json.dumps({"xp": 0, "items": [], "artifacts": [], **tribe_result})),
+            )
+            return
         divisor = plan.get("loot_divisor", 4)
         extra, chance = divmod(len(members) - 1, divisor)
         for adventurer, member in members:
@@ -223,7 +231,9 @@ class AdventureStore:
                 attempts = extra + (rng.randrange(divisor) < chance)
                 pool = member.get("bonus_pool", [member["journey_item"]]) if won else [member["journey_item"]]
                 items.extend(rng.choice(pool) for _ in range(min(8 - len(items), attempts)))
-            contents = {"xp": xp, "items": items, "artifacts": artifacts}
+            if plan.get("tribe_rules") and not won:
+                items = []
+            contents = {"xp": xp, "items": items, "artifacts": artifacts, **tribe_result}
             db.execute(
                 "INSERT INTO expedition_rewards(expedition_id, adventurer_id, contents) VALUES (?, ?, ?)",
                 (expedition_id, adventurer, json.dumps(contents)),
@@ -262,7 +272,9 @@ class AdventureStore:
         elapsed_at = previous if row["finished"] or now is None else max(previous, now)
         members = self._members(db, row["id"])
         unit = plan.get("travel_divisor", 3)
-        base_speed = unit + len(members) - 1
+        party_size = len(members) + len(plan.get("recruits", ()))
+        required = plan.get("required_party_size")
+        base_speed = unit + (min(9, party_size - 1) if required is not None else len(members) - 1)
         work_scale = 100 if plan.get("dungeon_version", 0) >= 2 else 1
         travel_bonus = 0
         for _, member in members:
@@ -285,9 +297,16 @@ class AdventureStore:
         boss_ends = projected_arrival + plan["boss_ends"] - plan["journey_ends"]
         return_ends = boss_ends + plan["return_ends"] - plan["boss_ends"]
         is_dungeon = "dungeon_floor" in plan
+        if state.get("retreated_at") is not None:
+            boss_ends = state["retreated_at"]
+            return_ends = boss_ends + plan["return_ends"] - plan["boss_ends"]
         if elapsed_at >= boss_ends and state["boss_won"] is None:
-            score = self._boss_score(members, plan["boss_difficulty"])
-            state["boss_won"] = score >= plan["boss_difficulty"]
+            if required is not None:
+                state["boss_won"] = party_size >= required
+            else:
+                support = dungeon.RECRUIT_POWER * len(plan.get("recruits", ()))
+                score = self._boss_score(members, plan["boss_difficulty"] - support) + support
+                state["boss_won"] = score >= plan["boss_difficulty"]
         if is_dungeon and state["boss_won"]:
             return_ends = boss_ends
         elif state["boss_won"] is False:
@@ -296,7 +315,11 @@ class AdventureStore:
                 return_ends -= (4 + retreat) * 1000
         elapsed_at = min(elapsed_at, return_ends)
 
-        if arrival is None:
+        if state.get("retreated_at") is not None and elapsed_at < return_ends:
+            phase, event = "return", None
+        elif state.get("retreated_at") is not None:
+            phase, event = "complete", None
+        elif arrival is None:
             encounter = ((plan["encounter_starts"] - plan["start"]) * work_unit <= work <
                          (plan["encounter_ends"] - plan["start"]) * work_unit)
             phase = "encounter" if encounter else "journey"
@@ -311,7 +334,9 @@ class AdventureStore:
         if phase == "complete" and not row["finished"]:
             if is_dungeon and state["boss_won"]:
                 db.execute("INSERT OR IGNORE INTO dungeon_defeats VALUES (?, ?)", (plan["dungeon_boss_id"], row["id"]))
-            self._grant_rewards(db, row["id"], plan, members, state["boss_won"])
+            tribe_result = (dungeon.settle_tribe(db, plan, state["boss_won"], self.rng)
+                            if plan.get("tribe_rules") else {})
+            self._grant_rewards(db, row["id"], plan, members, state["boss_won"], tribe_result)
         if elapsed_at != state["observed_at"]:
             state.update(observed_at=elapsed_at, work=work, arrival=arrival)
             db.execute(
@@ -319,6 +344,12 @@ class AdventureStore:
                 (json.dumps(state), int(phase == "complete"), row["id"]),
             )
 
+        recruits = plan.get("recruits", [])
+        if any(member["class_id"] not in dungeon.RECRUIT_ART for member in recruits):
+            classes = {f'camp-recruit-{recruit["seat"]}': recruit["class_id"]
+                       for recruit in db.execute("SELECT seat, class_id FROM camp_recruits")}
+            recruits = [{**member, "class_id": classes.get(member["adventurer_id"], member["class_id"])}
+                        for member in recruits]
         return {
             "id": row["id"],
             "destination_id": row["destination_id"],
@@ -328,17 +359,28 @@ class AdventureStore:
             "boss_won": state["boss_won"],
             "event": event,
             "level": members[0][1]["level"],
-            "party_size": len(members),
+            "party_size": party_size,
+            **({"required_party_size": required} if required is not None else {}),
+            **({"tribe_rules": plan["tribe_rules"]} if plan.get("tribe_rules") else {}),
             "party": [
                 {"adventurer_id": identifier, "level": member["level"],
                  **({"name": member["name"]} if member.get("name") else {}),
                  **({"variant": member["variant"], "palette": member["palette"], "class_id": member["class_id"]}
                     if "variant" in member else {})}
                 for identifier, member in members
-            ],
+            ] + recruits,
             "loot_multiplier": 1 + (len(members) - 1) / plan.get("loot_divisor", 4),
-            "joinable": state["boss_won"] is None,
+            "joinable": state["boss_won"] is None and not plan.get("tribe_rules"),
         }
+
+    def retreat_tribe(self, db, expedition_id, now):
+        row = db.execute("SELECT * FROM expeditions WHERE id = ? AND finished = 0", (expedition_id,)).fetchone()
+        if row is None or not json.loads(row["plan"]).get("tribe_rules"):
+            return
+        state = json.loads(row["state"])
+        if state["boss_won"] is None:
+            state.update(boss_won=False, retreated_at=now)
+            db.execute("UPDATE expeditions SET state = ? WHERE id = ?", (json.dumps(state), expedition_id))
 
     def _now(self):
         snapshot = self.clock.snapshot()
@@ -396,11 +438,18 @@ class AdventureStore:
         destination = request["destination_id"]
         if camp_dungeon and destination in dungeon.BOSSES:
             floor, _ = dungeon.BOSSES[destination]
-            unlocked, _ = dungeon.progress(db)
-            if floor["number"] > unlocked:
-                return self._reject_start(db, receipt_key, "The boss is unavailable")
-            if destination in dungeon.player_defeats(db, adventurer, request.get("boss_reset_serial", 0)):
-                return self._reject_start(db, receipt_key, "This goblin has defeated the boss")
+            if request.get("tribe_rules"):
+                recruits = dungeon.recruits(db)
+                if 1 + len(recruits) < dungeon.floor_party_size(floor["number"]):
+                    return self._reject_start(db, receipt_key, "The tribe is too small to reach this floor")
+                if any(f'dungeon_{row["boss_id"]}' == destination for row in recruits):
+                    return self._reject_start(db, receipt_key, "This boss’s goblin is already in the tribe")
+            else:
+                unlocked, _ = dungeon.progress(db)
+                if floor["number"] > unlocked:
+                    return self._reject_start(db, receipt_key, "The boss is unavailable")
+                if destination in dungeon.player_defeats(db, adventurer, request.get("boss_reset_serial", 0)):
+                    return self._reject_start(db, receipt_key, "This goblin has defeated the boss")
         elif camp_dungeon or destination != self.content.destination or not db.execute(
             "SELECT 1 FROM discovered_destinations WHERE destination_id = ?", (destination,)
         ).fetchone():
@@ -415,7 +464,13 @@ class AdventureStore:
         expedition_id = str(uuid4())
         plan = self._new_plan(now)
         if camp_dungeon:
-            plan = dungeon.plan(db, destination, self.rng, now, plan)
+            plan = dungeon.plan(db, destination, self.rng, now, plan, use_keys=not request.get("tribe_rules"))
+            if request.get("tribe_rules"):
+                floor, boss = dungeon.BOSSES[destination]
+                plan.update(tribe_rules=dungeon.TRIBE_RULES_VERSION,
+                            recruits=[dungeon.recruit_member(row) for row in recruits],
+                            required_party_size=dungeon.required_party_size(floor, boss),
+                            journey_xp=0, victory_xp=0)
             db.execute("INSERT OR IGNORE INTO discovered_destinations VALUES (?)", (destination,))
         member = self._member_plan(db, request, plan)
         member["encounter_eligible"] = True

@@ -1,0 +1,68 @@
+:root {
+  color-scheme: dark;
+  font: 100% system-ui, sans-serif;
+  background: #141e21;
+  color: #fff1d0;
+  --muted: #c7c9ae;
+  --amber: #f1ca78;
+  --border: #465751;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { max-width: 100rem; margin: auto; padding: clamp(.65rem, 2vw, 2rem); }
+header, .menu-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+header { flex-wrap: wrap; margin-bottom: 1rem; }
+h1, h2 { font-family: Georgia, serif; margin: 0; }
+h1 { font-size: clamp(1.8rem, 4vw, 3.25rem); }
+h2 { font-size: 1.35rem; }
+p { margin: .5rem 0; }
+#connection, #player-class, .roster-status { color: var(--muted); font-size: .875rem; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 23rem); gap: 1rem; align-items: start; }
+.field { position: relative; isolation: isolate; min-width: 0; }
+#clearing {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: #192628;
+  image-rendering: pixelated;
+}
+button {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  background: #283a35;
+  color: inherit;
+  padding: .45rem .75rem;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:hover:not(:disabled), button[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+button:disabled { cursor: default; }
+#scene { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.scene-target {
+  position: absolute;
+  min-width: 44px;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.scene-target:last-child { z-index: 100; }
+.scene-target:hover:not(:disabled) { border-color: transparent; }
+html.blackout { background: black; }
+html.blackout body { visibility: hidden; }
+aside { display: grid; gap: 1rem; }
+aside section { background: #202e2d; border: 1px solid var(--border); border-radius: 1rem; padding: 1rem; }
+#roster, #actions { display: grid; gap: .5rem; margin-top: .65rem; }
+#roster button { text-align: left; display: grid; gap: .2rem; }
+#details { padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+@media (max-width: 48rem) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  #actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+}
