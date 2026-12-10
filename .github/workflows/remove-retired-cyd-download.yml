@@ -1,0 +1,30 @@
+name: Remove retired CYD download container
+on:
+  push:
+    branches: [codex/remove-retired-cyd-download]
+    paths: [.github/workflows/remove-retired-cyd-download.yml]
+permissions:
+  contents: read
+jobs:
+  remove:
+    runs-on: [self-hosted, linux, x64, m920]
+    environment: infrastructure
+    timeout-minutes: 5
+    steps:
+      - name: Remove and verify retired container
+        shell: bash
+        run: |
+          docker_cmd=(docker)
+          if ! docker info >/dev/null 2>&1; then
+            docker_cmd=(sudo -n docker)
+          fi
+          containers=$("${docker_cmd[@]}" container ls -a --format '{{.Names}}')
+          if grep -Fxq cyd-download <<< "$containers"; then
+            "${docker_cmd[@]}" container rm cyd-download
+          fi
+          containers=$("${docker_cmd[@]}" container ls -a --format '{{.Names}}')
+          if grep -Fxq cyd-download <<< "$containers"; then
+            echo "cyd-download is still present" >&2
+            exit 1
+          fi
+          echo "Verified cyd-download is absent"
