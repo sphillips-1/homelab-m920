@@ -34,8 +34,8 @@ class BrowserScene:
 
         game = self.game
         game.selected = selection
-        game.expedition_open = bool(expedition and snapshot and game.adventure_id == snapshot.adventure_id)
-        game.draw(self.surface, seconds, players, True, snapshot, age, night=light is CampLight.NIGHT)
+        game.draw(self.surface, seconds, players, True, snapshot, age, night=light is CampLight.NIGHT,
+                  expedition_open=expedition)
         output = BytesIO()
         pygame.image.save(self.surface, output, "scene.png")
         return {
@@ -43,6 +43,7 @@ class BrowserScene:
             "goblins": [[slot, list(rect)] for rect, slot in game.goblin_hits] if not game.expedition_open else [],
             "preview": list(CAMP_PREVIEW if game.expedition_open else EXPEDITION_PREVIEW) if snapshot else None,
             "expedition": game.expedition_open,
+            "expedition_id": snapshot.adventure_id if snapshot else None,
         }
 
 
@@ -67,6 +68,7 @@ def mount_camp(app, check_host, web_hosts, public_origin, camp, adventures, spri
         start = monotonic()
         observed = start - 1
         next_frame = start
+        previous_request = None
         try:
             while True:
                 command = await socket.receive_json()
@@ -78,13 +80,18 @@ def mount_camp(app, check_host, web_hosts, public_origin, camp, adventures, spri
                     selected = None
                 await sleep(max(0, next_frame - monotonic()))
                 now = monotonic()
-                if now - observed >= 0.75:
+                requested = command.get("expedition")
+                if now - observed >= 0.75 or (isinstance(requested, str) and requested != previous_request):
                     players = await run_in_threadpool(lambda: camp.snapshot(browser_dungeon=True))
-                    snapshot = parse_snapshot(await run_in_threadpool(adventures.current))
+                    expeditions = await run_in_threadpool(adventures.current_tribe)
                     observed = monotonic()
+                previous_request = requested
+                active = next((raid for raid in expeditions if raid["id"] == requested), None)
+                expanded = active is not None or (requested is True and bool(expeditions))
+                snapshot = parse_snapshot(active or (expeditions[0] if expeditions else None))
                 frame = await run_in_threadpool(
                     scene.frame, now - start, players, snapshot, max(0, now - observed),
-                    selected, command.get("expedition") is True, camp_light(datetime.now().astimezone()),
+                    selected, expanded, camp_light(datetime.now().astimezone()),
                 )
                 await socket.send_json(frame)
                 next_frame = now + 1 / 15

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 DestinationId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
 
 
@@ -86,6 +86,17 @@ class WorldDatabase:
                     )
                 """)
                 db.execute("PRAGMA user_version = 7")
+            if version < 8:
+                db.execute("DROP INDEX one_active_expedition")
+                db.execute("""
+                    CREATE UNIQUE INDEX one_active_legacy_expedition ON expeditions(finished)
+                    WHERE finished = 0 AND json_extract(plan, '$.tribe_rules') IS NULL
+                """)
+                db.execute("""
+                    CREATE UNIQUE INDEX one_active_tribe_boss ON expeditions(destination_id)
+                    WHERE finished = 0 AND json_extract(plan, '$.tribe_rules') IS NOT NULL
+                """)
+                db.execute("PRAGMA user_version = 8")
 
     def set_appearance(self, device_id, adventurer_id, variant, palette, class_id):
         with self.connection() as db:

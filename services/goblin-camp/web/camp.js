@@ -9,7 +9,8 @@ const actions = byId("actions");
 const LEADER_COUNT = 4;
 let players = [];
 let selected = null;
-let expedition = false;
+let expedition = null;
+let previewExpedition = null;
 let blackout = false;
 let renderedMenu = "";
 let connected = false;
@@ -62,7 +63,7 @@ function createSeat(index) {
 const preview = element("button", "", "scene-target");
 preview.hidden = true;
 preview.addEventListener("click", () => {
-  expedition = !expedition;
+  expedition = expedition ? null : previewExpedition;
   selected = null;
   render();
 });
@@ -119,7 +120,8 @@ function connectScene() {
           position(goblin, players[index] ? rect : null);
           if (rect) goblin.style.zIndex = frame.goblins.findIndex(([slot]) => slot === index) + 1;
         });
-        if (expedition === requestedExpedition) expedition = frame.expedition;
+        if (expedition === requestedExpedition && !frame.expedition) expedition = null;
+        previewExpedition = frame.expedition_id;
         preview.setAttribute("aria-label", frame.expedition ? "Back to camp" : "View expedition");
         position(preview, frame.preview);
         if (blackout) {
@@ -160,7 +162,7 @@ function render() {
   if (!player) return;
   byId("player-name").textContent = player.name;
   byId("player-class").textContent = player.class_name;
-  const signature = JSON.stringify([selected, player.lines, player.options]);
+  const signature = JSON.stringify([selected, player.lines, player.options, player.expedition_id]);
   if (renderedMenu !== signature) {
     renderedMenu = signature;
     byId("details").replaceChildren(...player.lines.filter(Boolean).map(line => element("li", line)));
@@ -169,6 +171,14 @@ function render() {
       button.addEventListener("click", () => send(action, selected + 1, players[selected].revision));
       return button;
     });
+    if (player.expedition_id) {
+      const watch = element("button", "View raid");
+      watch.addEventListener("click", () => {
+        expedition = players[selected].expedition_id;
+        closeMenu();
+      });
+      buttons.push(watch);
+    }
     const focusMoved = actions.contains(document.activeElement);
     actions.replaceChildren(...buttons);
     if (focusMoved) byId("player-name").focus();
@@ -186,7 +196,7 @@ function closeMenu() {
 byId("close").addEventListener("click", closeMenu);
 document.addEventListener("keydown", event => {
   if (blackout || event.key !== "Escape") return;
-  if (expedition) expedition = false;
+  if (expedition) expedition = null;
   else closeMenu();
 });
 
@@ -228,8 +238,8 @@ async function send(action, seat, revision) {
       body: JSON.stringify({seat, action, revision}),
     });
     updatePlayers(camp.players);
-    if (action.startsWith("fight-") && players[seat - 1].kind === "expedition") {
-      expedition = true;
+    if (action.startsWith("fight-") || action.startsWith("join-")) {
+      expedition = players[seat - 1].expedition_id ?? null;
     }
   } catch {
     updateConnection(false);

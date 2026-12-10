@@ -412,11 +412,14 @@ class CampGame:
         # The expedition canvas is half the width of the playable display.
         return pygame.transform.scale(sprite, (sprite.get_width() // 2, sprite.get_height() // 2))
 
-    def draw(self, surface, seconds, players, connected, snapshot=None, expedition_age=0, *, night=False):
+    def draw(self, surface, seconds, players, connected, snapshot=None, expedition_age=0, *, night=False,
+             expedition_open=None):
         adventure_id = snapshot.adventure_id if snapshot is not None else None
         if adventure_id != self.adventure_id:
             self.adventure_id = adventure_id
             self.expedition_open = False
+        if expedition_open is not None:
+            self.expedition_open = expedition_open and snapshot is not None
         if snapshot is not None:
             self.expedition.draw(self.expedition_canvas, seconds, snapshot, expedition_age)
         if self.expedition_open:

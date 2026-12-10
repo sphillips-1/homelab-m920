@@ -224,6 +224,7 @@ with world.connection() as db:
     assert len(roster) == 4 + len(recruits)
     assert all(recruit["class_id"] in dungeon.RECRUIT_ART for recruit in recruits)
 rescued = {recruit["boss_id"] for recruit in recruits}
+scouts_at_camp = sum(scout["kind"] == "camp" for scout in roster[4:])
 for seat, player in enumerate(roster[:4], 1):
     assert player["xp"] == 0
     if "dungeon" not in dict(player["options"]):
@@ -232,7 +233,7 @@ for seat, player in enumerate(roster[:4], 1):
     picker = camp.snapshot(command, browser_dungeon=True)[seat - 1]
     available = {
         f"floor-{number}" for number, floor in dungeon.FLOORS.items()
-        if dungeon.floor_party_size(number) <= 1 + len(recruits)
+        if dungeon.floor_party_size(number) <= 1 + scouts_at_camp
         and any(boss["id"] not in rescued for boss in floor["bosses"])
     }
     assert set(dict(picker["options"])) == available | {"cancel"}

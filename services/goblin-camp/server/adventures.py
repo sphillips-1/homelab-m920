@@ -196,9 +196,10 @@ class AdventureStore:
 
     def _grant_rewards(self, db, expedition_id, plan, members, won, tribe_result):
         if "required_party_size" in plan:
-            db.execute(
+            contents = json.dumps({"xp": 0, "items": [], "artifacts": [], **tribe_result})
+            db.executemany(
                 "INSERT INTO expedition_rewards(expedition_id, adventurer_id, contents) VALUES (?, ?, ?)",
-                (expedition_id, members[0][0], json.dumps({"xp": 0, "items": [], "artifacts": [], **tribe_result})),
+                [(expedition_id, adventurer, contents) for adventurer, _ in members],
             )
             return
         divisor = plan.get("loot_divisor", 4)
@@ -389,12 +390,27 @@ class AdventureStore:
         now = snapshot["server_time_unix_ms"]
         return now // 1000 * 1000 if now is not None else None
 
+    def _active_expeditions(self, db, now):
+        rows = db.execute("SELECT * FROM expeditions WHERE finished = 0 ORDER BY rowid").fetchall()
+        snapshots = [self._advance(db, row, now) for row in rows]
+        return [snapshot for snapshot in snapshots if snapshot["phase"] != "complete"]
+
     def _current(self, db, now):
-        row = db.execute("SELECT * FROM expeditions WHERE finished = 0").fetchone()
-        if row is None:
-            return None
-        snapshot = self._advance(db, row, now)
-        return None if snapshot["phase"] == "complete" else snapshot
+        active = self._active_expeditions(db, now)
+        legacy = next((snapshot for snapshot in active if not snapshot.get("tribe_rules")), None)
+        return legacy or (active[0] if active else None)
+
+    def current_tribe(self):
+        with self.database.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return [snapshot for snapshot in self._active_expeditions(db, self._now()) if snapshot.get("tribe_rules")]
+
+    @staticmethod
+    def _away(db, adventurer):
+        return db.execute("""
+            SELECT 1 FROM expedition_members JOIN expeditions ON expeditions.id = expedition_id
+            WHERE expedition_members.adventurer_id = ? AND finished = 0
+        """, (adventurer,)).fetchone()
 
     def current(self):
         return self._settle(self._now())
@@ -434,12 +450,18 @@ class AdventureStore:
             return self._reject_start(db, receipt_key, "The adventurer is not registered to this device")
         if now is None:
             raise AdventureClockUnavailable("The world clock is not synchronized")
-        active = self._current(db, now)
+        expeditions = self._active_expeditions(db, now)
+        tribe = camp_dungeon and request.get("tribe_rules")
         destination = request["destination_id"]
+        active = next((snapshot for snapshot in expeditions
+                       if bool(snapshot.get("tribe_rules")) == bool(tribe)
+                       and (not tribe or snapshot["destination_id"] == destination)), None)
+        if self._away(db, adventurer):
+            return self._reject_start(db, receipt_key, "The adventurer is already on an expedition")
         if camp_dungeon and destination in dungeon.BOSSES:
             floor, _ = dungeon.BOSSES[destination]
             if request.get("tribe_rules"):
-                recruits = dungeon.recruits(db)
+                recruits = dungeon.available_recruits(db, expeditions)
                 if 1 + len(recruits) < dungeon.floor_party_size(floor["number"]):
                     return self._reject_start(db, receipt_key, "The tribe is too small to reach this floor")
                 if any(f'dungeon_{row["boss_id"]}' == destination for row in recruits):
@@ -467,9 +489,12 @@ class AdventureStore:
             plan = dungeon.plan(db, destination, self.rng, now, plan, use_keys=not request.get("tribe_rules"))
             if request.get("tribe_rules"):
                 floor, boss = dungeon.BOSSES[destination]
+                required = dungeon.required_party_size(floor, boss)
+                if request.get("reserve_scouts"):
+                    recruits = recruits[:required - 1]
                 plan.update(tribe_rules=dungeon.TRIBE_RULES_VERSION,
                             recruits=[dungeon.recruit_member(row) for row in recruits],
-                            required_party_size=dungeon.required_party_size(floor, boss),
+                            required_party_size=required,
                             journey_xp=0, victory_xp=0)
             db.execute("INSERT OR IGNORE INTO discovered_destinations VALUES (?)", (destination,))
         member = self._member_plan(db, request, plan)
@@ -531,17 +556,18 @@ class AdventureStore:
         if row["destination_id"] in dungeon.BOSSES and not device.startswith("pi-camp-"):
             return self._reject_join(db, receipt_key, "This expedition is only available to camp goblins")
         active = self._advance(db, row, now)
-        if not active["joinable"]:
+        tribe = bool(active.get("tribe_rules"))
+        if tribe != bool(request.get("tribe_rules")):
+            return self._reject_join(db, receipt_key, "This expedition is unavailable to this adventurer")
+        if active["boss_won"] is not None:
             return self._reject_join(db, receipt_key, "The boss result has been decided", active)
-        if row["destination_id"] in dungeon.BOSSES and row["destination_id"] in dungeon.player_defeats(
+        if not tribe and row["destination_id"] in dungeon.BOSSES and row["destination_id"] in dungeon.player_defeats(
             db, adventurer, request.get("boss_reset_serial", 0)
         ):
             return self._reject_join(db, receipt_key, "This goblin has defeated the boss", active)
-        if db.execute(
-            "SELECT 1 FROM expedition_members WHERE expedition_id = ? AND adventurer_id = ?",
-            (expedition_id, adventurer),
-        ).fetchone():
-            return self._reject_join(db, receipt_key, "The adventurer is already in this party", active)
+        self._active_expeditions(db, now)
+        if self._away(db, adventurer):
+            return self._reject_join(db, receipt_key, "The adventurer is already on an expedition", active)
         if db.execute(
             "SELECT 1 FROM expedition_rewards WHERE adventurer_id = ? AND acknowledged = 0",
             (adventurer,),

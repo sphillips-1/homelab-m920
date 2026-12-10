@@ -102,6 +102,15 @@ def recruits(db):
     return db.execute("SELECT * FROM camp_recruits WHERE present = 1 ORDER BY seat").fetchall()
 
 
+def away_ids(expeditions):
+    return {member["adventurer_id"] for expedition in expeditions for member in expedition["party"]}
+
+
+def available_recruits(db, expeditions):
+    away = away_ids(expeditions)
+    return [row for row in recruits(db) if f'camp-recruit-{row["seat"]}' not in away]
+
+
 def recruit_member(row):
     return {"adventurer_id": f'camp-recruit-{row["seat"]}', "name": row["name"],
             "level": 1, "class_id": row["class_id"], "variant": "ant" if row["seat"] % 2 else "cat",
