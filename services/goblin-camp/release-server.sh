@@ -131,6 +131,55 @@ with ZipFile(BytesIO(raw)) as bundle, manifest.open("w", encoding="utf-8") as ch
 PY
 unset CAMP_TINY_RPG_RECRUITS_V1_1 CAMP_TINY_RPG_RECRUITS_V1_2
 PYTHONPATH="$staged_server" SDL_VIDEODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 \
+    "$python" - "$staged_module/art" "$stage/attack-art.sha256" <<'PY'
+from base64 import b64decode
+from hashlib import sha256
+from io import BytesIO
+from os import environ
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+from cyd_world.camp_sprite_trial import apply_tiny_rpg_roster, load_recruit_sprites
+from cyd_world.dungeon import RECRUIT_ART
+
+art, manifest = map(Path, sys.argv[1:])
+leaders = {f"{slot}-Attack.png" for slot in range(4)}
+scouts = set()
+for _, asset in RECRUIT_ART.values():
+    clip = "Attack" if asset in ("Priest", "Skeleton Archer") else "Attack01"
+    scouts.add(f"{asset}/{asset}/{asset}_{clip}.png")
+with manifest.open("w", encoding="utf-8") as checksums:
+    for secret, folder, expected, digest in (
+        ("CAMP_TINY_RPG_LEADER_ATTACK_V1", "tiny-rpg-roster", leaders,
+         "dd1144572a18bca1ceb406e0d8b7f038ccd5bf29e5fdde05cbe9c850be7a6166"),
+        ("CAMP_TINY_RPG_SCOUT_ATTACK_V1", "tiny-rpg-recruits", scouts,
+         "3be96b642ac04503802702575c92a5df396837bd0602971cb22479bdee536143"),
+    ):
+        raw = b64decode(environ[secret], validate=True)
+        if sha256(raw).hexdigest() != digest:
+            raise SystemExit(f"{folder} attack artwork bundle failed its checksum")
+        with ZipFile(BytesIO(raw)) as bundle:
+            entries = bundle.namelist()
+            if len(entries) != len(expected) or set(entries) != expected:
+                raise SystemExit(f"Unexpected {folder} attack artwork archive contents")
+            for name in sorted(expected):
+                data = bundle.read(name)
+                relative = f"{folder}/{name}"
+                (art / relative).write_bytes(data)
+                checksums.write(f"{sha256(data).hexdigest()}  {relative}\n")
+
+for clips, slots in (
+    (apply_tiny_rpg_roster(None, art / "tiny-rpg-roster"), range(4)),
+    (load_recruit_sprites(art / "tiny-rpg-recruits"), RECRUIT_ART),
+):
+    for slot in slots:
+        for direction in ("Left", "Right"):
+            frames = clips[slot, direction, "Attack"]
+            assert len(frames) > 1 and all(frame.get_bounding_rect() for frame in frames), (slot, direction)
+PY
+unset CAMP_TINY_RPG_LEADER_ATTACK_V1 CAMP_TINY_RPG_SCOUT_ATTACK_V1
+PYTHONPATH="$staged_server" SDL_VIDEODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 \
     "$python" - "$staged_module/art/tiny-rpg-enemies" "$stage/enemy-art.sha256" <<'PY'
 from base64 import b64decode
 from hashlib import sha256
@@ -253,6 +302,7 @@ for attempt in {1..12}; do
         curl -fsS --max-time 5 "$upstream/api/v1/camp?dungeon=true" |
             "$python" -c 'import json, sys; p = json.load(sys.stdin)["players"]; assert [v["seat"] for v in p[:4]] == [1, 2, 3, 4] and all(v["xp"] == 0 for v in p[:4])'
         (cd "$module/art/tiny-rpg-recruits" && sha256sum --quiet --check "$stage/recruit-art.sha256")
+        (cd "$module/art" && sha256sum --quiet --check "$stage/attack-art.sha256")
         (cd "$module/art/tiny-rpg-enemies" && sha256sum --quiet --check "$stage/enemy-art.sha256")
         curl -fsS --max-time 5 "$upstream/api/v1/time" |
             "$python" -c 'import json, sys; assert json.load(sys.stdin)["clock_synchronized"]'

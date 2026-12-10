@@ -404,20 +404,29 @@ class Expedition:
             x = hero_x + offset_x
             step = stride if index % 2 == 0 else -stride
             walking = phase in ("journey", "return")
-            beat = (int(seconds * 8) - index) % len(BOSS_LUNGE)
+            cycle = (seconds * 8 - index) % len(BOSS_LUNGE)
+            beat = int(cycle)
             fighting = phase in ("boss", "skirmish")
-            if fighting:
-                x += BOSS_LUNGE[beat] if phase == "boss" else BOSS_LUNGE[beat] * 2 // 3
-                step = BOSS_LIFT[beat]
+            arriving = False
             if member.adventurer_id in self.party.arrivals:
                 age = seconds - self.party.arrivals[member.adventurer_id]
-                if age < ARRIVAL_SECONDS:
-                    remaining = 1 - age / ARRIVAL_SECONDS
-                    x -= int((x + 15) * remaining * remaining)
-                    step = (-1, 0, 1, 0)[int(seconds * 12) % 4]
-                    walking = True
+                arriving = age < ARRIVAL_SECONDS
+            if arriving:
+                remaining = 1 - age / ARRIVAL_SECONDS
+                x -= int((x + 15) * remaining * remaining)
+                step = (-1, 0, 1, 0)[int(seconds * 12) % 4]
+                walking = True
+                fighting = False
+            elif fighting:
+                x += BOSS_LUNGE[beat] if phase == "boss" else BOSS_LUNGE[beat] * 2 // 3
+                step = BOSS_LIFT[beat]
             feet = (dungeon_display.COMBAT_GROUND_Y if tribe else 146) + offset_y
-            sprite = self.party_sprite(member, 1, walking, seconds) if self.party_sprite else None
+            sprite = None
+            if self.party_sprite:
+                if fighting:
+                    sprite = self.party_sprite(member, 1, False, seconds, attack=cycle / len(BOSS_LUNGE))
+                else:
+                    sprite = self.party_sprite(member, 1, walking, seconds)
             if tribe and index and sprite is None:
                 scout = pygame.Surface((40, 43), pygame.SRCALPHA)
                 color = rgb565(CYD_PALETTE[member.palette]) if member.palette is not None else PARTY_COLORS[0]

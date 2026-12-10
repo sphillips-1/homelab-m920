@@ -402,20 +402,35 @@ class CampGame:
         size = (max(1, round(height * frame.get_width() / frame.get_height())), height)
         return pygame.transform.scale(frame, size)
 
-    def expedition_sprite(self, member, facing, walking, seconds):
+    def expedition_sprite(self, member, facing, walking, seconds, *, attack=None):
         slot = CAMP_SLOTS.get(member.adventurer_id)
+        direction = "Left" if facing == -1 else "Right"
         if slot is None:
             if not member.adventurer_id.startswith("camp-recruit-"):
                 return None
             seat = int(member.adventurer_id.rsplit("-", 1)[1])
-            return self.recruit_sprite(seat, member.palette or 0, member.class_id, facing == -1, walking, seconds, 19)
-        direction = "Left" if facing == -1 else "Right"
-        sprite = self.sprite_frame(slot, direction, walking, seconds, member.class_id)
-        if sprite is None:
-            palette = member.palette if member.palette is not None else 0
-            sprite = camp_goblin(CAMP_HEADS[slot], palette, member.class_id, facing == -1)
-        # The expedition canvas is half the width of the playable display.
-        return pygame.transform.scale(sprite, (sprite.get_width() // 2, sprite.get_height() // 2))
+            frames = self.trial_sprites.get((member.class_id, direction, "Attack"))
+            if attack is not None and frames:
+                frame = frames[int(attack * len(frames))]
+                return pygame.transform.scale(frame, (round(19 * frame.get_width() / frame.get_height()), 19))
+            sprite = self.recruit_sprite(seat, member.palette or 0, member.class_id,
+                                         facing == -1, walking, seconds, 19)
+        else:
+            key = (slot, direction, "Attack")
+            appearance = APPEARANCES.get(member.class_id, member.class_id)
+            frames = self.trial_sprites.get((*key, appearance)) or self.trial_sprites.get(key)
+            if attack is not None and frames:
+                frame = frames[int(attack * len(frames))]
+            else:
+                frame = self.sprite_frame(slot, direction, walking, seconds, member.class_id)
+                if frame is None:
+                    frame = camp_goblin(CAMP_HEADS[slot], member.palette or 0, member.class_id, facing == -1)
+            # The expedition canvas is half the width of the playable display.
+            sprite = pygame.transform.scale(frame, (frame.get_width() // 2, frame.get_height() // 2))
+        if attack is not None and not frames:
+            lean = (0, 10, 17, -12, -22, -14, -6, 0)[int(attack * 8)]
+            sprite = pygame.transform.rotate(sprite, facing * lean)
+        return sprite
 
     def draw(self, surface, seconds, players, connected, snapshot=None, expedition_age=0, *, night=False,
              expedition_open=None):

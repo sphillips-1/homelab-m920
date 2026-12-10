@@ -149,19 +149,33 @@ def load_recruit_sprites(folder):
     sprites = {}
     for class_id, (_, asset) in RECRUIT_ART.items():
         strips = {}
-        for action, suffix in (("Idle", "Idle"), ("Walking", "Walk")):
+        attack = "Attack" if asset in ("Priest", "Skeleton Archer") else "Attack01"
+        for action, suffix in (("Idle", "Idle"), ("Walking", "Walk"), ("Attack", attack)):
             path = folder / asset / asset / f"{asset}_{suffix}.png"
             if suffix == "Walk" and not path.is_file():
                 path = path.with_name(f"{asset}_Walk01.png")
+            if action == "Attack" and not path.is_file():
+                continue
             sheet = pygame.image.load(str(path))
             width, height = sheet.get_size()
             if height != 100 or width % 100:
                 raise ValueError(f"Expected 100×100 sprite cells in {path}")
             strips[action] = [sheet.subsurface((x, 0, 100, 100)) for x in range(0, width, 100)]
-        bounds = [frame.get_bounding_rect() for frames in strips.values() for frame in frames]
+        bounds = [frame.get_bounding_rect() for action, frames in strips.items()
+                  if action != "Attack" for frame in frames]
         crop = bounds[0].unionall(bounds[1:])
         for action, frames in strips.items():
-            right = tuple(frame.subsurface(crop).copy() for frame in frames)
+            area = crop
+            if action == "Attack":
+                bounds = crop.unionall([frame.get_bounding_rect() for frame in frames])
+                half_width = max(crop.centerx - bounds.left, bounds.right - crop.centerx)
+                area = pygame.Rect(crop.centerx - half_width, bounds.top, half_width * 2, bounds.height)
+            right = []
+            for frame in frames:
+                sprite = pygame.Surface(area.size, pygame.SRCALPHA)
+                sprite.blit(frame, (-area.left, -area.top))
+                right.append(sprite)
+            right = tuple(right)
             sprites[class_id, "Right", action] = right
             sprites[class_id, "Left", action] = tuple(pygame.transform.flip(frame, True, False) for frame in right)
     return sprites
@@ -219,14 +233,16 @@ def _load_base_camp_sprites(pack):
 
 def apply_tiny_rpg_roster(sprites, folder):
     """Replace the durable Camp slots with their Tiny RPG artwork."""
-    replacements = {0: 8, 1: 9, 2: 8, 3: 8}
+    replacements = {0: (8, 9), 1: (9, 9), 2: (8, 7), 3: (8, 9)}
     # Existing installations can still use the earlier three-character bundle.
     if not any((folder / name).exists() for name in ("2-Idle.png", "2-Walking.png")):
         del replacements[2]
     result = {key: frames for key, frames in (sprites or {}).items() if key[0] not in replacements}
-    for slot, walk_count in replacements.items():
-        for action, count in (("Idle", 6), ("Walking", walk_count)):
+    for slot, (walk_count, attack_count) in replacements.items():
+        for action, count in (("Idle", 6), ("Walking", walk_count), ("Attack", attack_count)):
             path = folder / f"{slot}-{action}.png"
+            if action == "Attack" and not path.is_file():
+                continue
             strip = pygame.image.load(str(path))
             width, height = strip.get_size()
             if width % count:
