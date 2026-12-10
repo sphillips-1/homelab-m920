@@ -3,6 +3,7 @@ const clearing = byId("clearing");
 const scene = byId("scene");
 const sceneContext = scene.getContext("2d", {alpha: false});
 const roster = byId("roster");
+const rosterTitle = byId("roster-title");
 const menu = byId("menu");
 const actions = byId("actions");
 let players = [];
@@ -134,6 +135,8 @@ function connectScene() {
 }
 
 function render() {
+  const tribeSize = players.filter(Boolean).length;
+  rosterTitle.textContent = tribeSize ? `Camp roster · ${tribeSize}` : "Camp roster";
   seats.forEach(({goblin, entry, name, status}, index) => {
     const player = players[index];
     entry.hidden = !player;

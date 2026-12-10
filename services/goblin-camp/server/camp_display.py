@@ -39,6 +39,10 @@ IDLE_SPOTS = (
     ((432, 225), (395, 202), ((457, 224), (447, 311))),
     ((551, 301), (356, 260), ((545, 254), (510, 324))),
 )
+# Scout routes leave the doorway, fire, and main foreground path open.
+SCOUT_SPOTS = ((218, 260), (487, 275), (75, 226), (567, 235),
+               (135, 328), (403, 302), (207, 333), (580, 332))
+SCOUT_ROTATION_SECONDS = 6
 IDLE_DURATION = {"cook": (4, 7), "eat": (3, 5), "rest": (5, 9)}
 SCUFFLE_DURATION = 2.2
 EST = timezone(timedelta(hours=-5))
@@ -504,13 +508,17 @@ class CampGame:
             if not training:
                 self.goblin_hits.append((position.union(badge).inflate(8, 6), index))
 
-        for slot, player in players_by_slot.items():
-            if slot < len(CAMP_HEADS) or player["kind"] == "expedition":
-                continue
-            column, row = divmod(slot - len(CAMP_HEADS), 6)
+        scouts = sorted(slot for slot, player in players_by_slot.items()
+                        if slot >= len(CAMP_HEADS) and player["kind"] != "expedition")
+        capacity = len(SCOUT_SPOTS)
+        # Advance one spot at a time so the other scouts keep their routes.
+        offset = int(seconds // SCOUT_ROTATION_SECONDS) if len(scouts) > capacity else 0
+        for index in range(offset, offset + min(len(scouts), capacity)):
+            slot = scouts[index % len(scouts)]
+            player = players_by_slot[slot]
+            center, feet = SCOUT_SPOTS[index % capacity]
             speed = seconds * 0.9 + slot
-            x = 65 + column * 48 + round(sin(speed) * 16)
-            feet = 158 + row * 30
+            x = center + round(sin(speed) * 14)
             sprite = self.recruit_sprite(slot + 1, player["palette"], player["class_id"],
                                          sin(speed + 1.57) < 0, True, seconds, 32)
             position = sprite.get_rect(midbottom=(x, feet - round(abs(sin(seconds * 9 + slot)) * 2)))
