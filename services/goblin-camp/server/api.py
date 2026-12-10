@@ -137,7 +137,11 @@ def create_app(
 
     def controller_seat(request):
         if camp_web_origin:
-            return {"goblin-camp-ant": 1, "goblin-camp-cat": 2}.get(request.headers.get("x-authentik-username"))
+            return {
+                "goblin-camp-ant": 1,
+                "goblin-camp-cat": 2,
+                "goblin-camp-king": 3,
+            }.get(request.headers.get("x-authentik-username"))
         return None
 
     @app.get("/api/v1/camp")
