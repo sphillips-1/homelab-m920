@@ -608,7 +608,7 @@ class Expedition:
 
         if phase == "journey":
             if party_phase == "skirmish":
-                description = f"Fighting {trail_fight[0].lower()}"
+                description = f"Fighting {dungeon_display.trail_name(*trail_fight[:2]).lower()}"
             else:
                 description = "Exploring the dungeon" if dungeon_room else "Traveling"
         elif phase == "encounter":

@@ -8,11 +8,73 @@ import pygame
 
 
 ART = Path(__file__).with_name("art") / "dungeon"
+ENEMY_ART = ART.with_name("tiny-rpg-enemies")
+BOSS_ENEMIES = {
+    "cratebreaker": "Minotaur", "wickwhistle": "Warlock", "barrelfox": "Demon C",
+    "brineguard": "Black Knight B", "pepperjack": "Blood Monster A",
+    "lockjaw": "Black Knight C", "riptide": "Demon E", "fogglass": "Demoness B",
+    "reedshot": "Eyeball Monster", "chainbone": "Demon D", "clinker": "Flame Golem",
+    "cinderwink": "Demoness A", "coalwick": "Ghostfire", "rivetjaw": "Demon B",
+    "bellowsback": "Black Knight A",
+}
+TRAIL_ENEMIES = {
+    "barrelfox": ("Hellbat", 28, 136),
+    "brineguard": ("Hellhound", 30, 149),
+    "cratebreaker": ("Lava Slime", 29, 149),
+}
 TRAIL_FIGHTS = (
     (18, 29, "Bone scout", "barrelfox"),
     (46, 57, "Grave guard", "brineguard"),
     (74, 85, "Bone raider", "cratebreaker"),
 )
+
+
+@lru_cache(maxsize=None)
+def enemy_clip(name, action, height):
+    path = ENEMY_ART / f"{name}-{action}.png"
+    if not path.is_file():
+        return ()
+    sheet = pygame.image.load(path)
+    width, rows = sheet.get_size()
+    if rows != 100 or not width or width % 100:
+        raise ValueError(f"Invalid enemy strip dimensions: {path.name}")
+    reference = enemy_idle_bounds(name)
+    scale = height / reference.height
+    anchor = (100 - reference.centerx, reference.bottom)
+    frames = []
+    for x in range(0, width, 100):
+        frame = sheet.subsurface((x, 0, 100, 100))
+        frames.append(pygame.transform.scale_by(pygame.transform.flip(frame, True, False), scale))
+    return tuple(frames), tuple(round(value * scale) for value in anchor)
+
+
+@lru_cache(maxsize=None)
+def enemy_idle_bounds(name):
+    sheet = pygame.image.load(ENEMY_ART / f"{name}-idle.png")
+    bounds = sheet.subsurface((0, 0, 100, 100)).get_bounding_rect()
+    if not bounds:
+        raise ValueError(f"Empty enemy idle frame: {name}")
+    return bounds
+
+
+def draw_enemy(surface, name, height, x, y, seconds, attack=None):
+    idle = enemy_clip(name, "idle", height)
+    if not idle:
+        return False
+    frames, (anchor_x, anchor_y) = idle
+    index = int(seconds * 8) % len(frames)
+    if attack is not None:
+        clip = enemy_clip(name, "attack", height)
+        if clip:
+            frames, (anchor_x, anchor_y) = clip
+            index = min(len(frames) - 1, int(attack * len(frames)))
+    surface.blit(frames[index], (x - anchor_x, y - anchor_y))
+    return True
+
+
+def trail_name(name, art):
+    enemy, height, _ = TRAIL_ENEMIES[art]
+    return enemy if enemy_clip(enemy, "idle", height) else name
 
 
 @lru_cache(maxsize=33)
@@ -61,6 +123,15 @@ def trail_sprite(art):
 
 def draw_trail_monster(surface, art, progress, seconds, x):
     beat = seconds % 1
+    name, height, ground = TRAIL_ENEMIES[art]
+    if progress >= .97 and enemy_clip(name, "idle", height):
+        return
+    if draw_enemy(surface, name, height, x, ground, seconds,
+                  (beat - .25) / .55 if .25 <= beat <= .8 else None):
+        pygame.draw.rect(surface, "#463949", (x - 12, ground - height - 7, 24, 3))
+        pygame.draw.rect(surface, "#e28575",
+                         (x - 12, ground - height - 7, round(24 * (1 - progress)), 3))
+        return
     recoil = max(0, 1 - abs(beat - .5) * 8)
     x += round(recoil * 5)
     y = 148 - round(abs(sin(seconds * 5)) * 2)
@@ -99,6 +170,13 @@ def draw_room(surface, floor, boss, phase, seconds):
 
 def draw_boss(surface, boss, seconds):
     beat = (seconds * .5) % 1
+    name = BOSS_ENEMIES[boss.get("art", boss["id"])]
+    height = {"Minotaur": 65, "Warlock": 58, "Flame Golem": 68}.get(name, 59)
+    if enemy_clip(name, "idle", height):
+        pygame.draw.ellipse(surface, "#272432", (211, 144, 48, 8))
+        draw_enemy(surface, name, height, 235, 149, seconds,
+                   (beat - .30) / .65 if .30 <= beat <= .95 else None)
+        return
     strike = max(0, 1 - 5 * abs(beat - .65))
     gear, move = boss["gear"], boss["move"]
     tint = pygame.Color(boss["tint"])

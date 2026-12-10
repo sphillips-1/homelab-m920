@@ -130,6 +130,40 @@ with ZipFile(BytesIO(raw)) as bundle, manifest.open("w", encoding="utf-8") as ch
         checksums.write(f"{sha256(data).hexdigest()}  {filename}\n")
 PY
 unset CAMP_TINY_RPG_RECRUITS_V1_1 CAMP_TINY_RPG_RECRUITS_V1_2
+PYTHONPATH="$staged_server" SDL_VIDEODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 \
+    "$python" - "$staged_module/art/tiny-rpg-enemies" "$stage/enemy-art.sha256" <<'PY'
+from base64 import b64decode
+from hashlib import sha256
+from io import BytesIO
+from os import environ
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+from cyd_world.dungeon_display import BOSS_ENEMIES, TRAIL_ENEMIES, enemy_clip
+
+folder, manifest = map(Path, sys.argv[1:])
+raw = b64decode("".join(environ[f"CAMP_TINY_RPG_ENEMIES_V1_{part}"] for part in (1, 2, 3)),
+                validate=True)
+if sha256(raw).hexdigest() != "7647f76067c32deb398a2995ab86a5a8f674d2b4dc148afb887ea0f429eb0f1f":
+    raise SystemExit("Enemy artwork bundle failed its checksum")
+names = set(BOSS_ENEMIES.values()) | {name for name, _, _ in TRAIL_ENEMIES.values()}
+expected = {f"{name}-{action}.png" for name in names for action in ("idle", "attack")}
+folder.mkdir(parents=True, exist_ok=True)
+with ZipFile(BytesIO(raw)) as bundle, manifest.open("w", encoding="utf-8") as checksums:
+    entries = bundle.namelist()
+    if len(entries) != len(expected) or set(entries) != expected:
+        raise SystemExit("Unexpected enemy artwork archive contents")
+    for filename in sorted(expected):
+        data = bundle.read(filename)
+        (folder / filename).write_bytes(data)
+        checksums.write(f"{sha256(data).hexdigest()}  {filename}\n")
+for name in sorted(names):
+    for action in ("idle", "attack"):
+        frames, _ = enemy_clip(name, action, 59)
+        assert len(frames) > 1 and any(frame.get_bounding_rect() for frame in frames), (name, action)
+PY
+unset CAMP_TINY_RPG_ENEMIES_V1_1 CAMP_TINY_RPG_ENEMIES_V1_2 CAMP_TINY_RPG_ENEMIES_V1_3
 cp -a "$release/web/camp.js" "$release/web/camp.css" "$release/web/index.html" "$staged_module/web/"
 cp -a "$pack" "$stage/KayKit"
 cat_strips=("$release"/sprite-pack/KayKit/1-*.png)
@@ -218,6 +252,7 @@ for attempt in {1..12}; do
         curl -fsS --max-time 5 "$upstream/api/v1/camp?dungeon=true" |
             "$python" -c 'import json, sys; p = json.load(sys.stdin)["players"]; assert [v["seat"] for v in p[:4]] == [1, 2, 3, 4] and all(v["xp"] == 0 for v in p[:4])'
         (cd "$module/art/tiny-rpg-recruits" && sha256sum --quiet --check "$stage/recruit-art.sha256")
+        (cd "$module/art/tiny-rpg-enemies" && sha256sum --quiet --check "$stage/enemy-art.sha256")
         curl -fsS --max-time 5 "$upstream/api/v1/time" |
             "$python" -c 'import json, sys; assert json.load(sys.stdin)["clock_synchronized"]'
         curl -fsS --max-time 5 "$upstream/camp-web/camp.js" | cmp "$release/web/camp.js" -
