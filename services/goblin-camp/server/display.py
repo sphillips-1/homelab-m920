@@ -395,9 +395,9 @@ class Expedition:
         if tribe:
             members = list(enumerate(self.party.members))
             columns = min(11, len(members))
-            formation = [(12 * (index % columns - columns + 1), 8 * (index // columns) - 20)
+            formation = [(12 * (index % columns - columns + 1), -8 * (index // columns))
                          for index, _ in members]
-            poses = zip(members, formation)
+            poses = zip(reversed(members), reversed(formation))
         else:
             poses = reversed(list(zip(self.party.visible(seconds), FORMATION)))
         for (index, member), (offset_x, offset_y) in poses:
@@ -416,7 +416,7 @@ class Expedition:
                     x -= int((x + 15) * remaining * remaining)
                     step = (-1, 0, 1, 0)[int(seconds * 12) % 4]
                     walking = True
-            feet = 146 + offset_y
+            feet = (dungeon_display.COMBAT_GROUND_Y if tribe else 146) + offset_y
             sprite = self.party_sprite(member, 1, walking, seconds) if self.party_sprite else None
             if tribe and index and sprite is None:
                 scout = pygame.Surface((40, 43), pygame.SRCALPHA)
@@ -432,7 +432,7 @@ class Expedition:
                 draw_adventurer(surface, x, feet, step, 1, color, member.variant, member.class_id)
             if fighting and beat == 4:
                 trail = "#85e5f4" if member.class_id in (3, 7) else "#f6d181"
-                y = 120 + offset_y
+                y = feet - 26
                 pygame.draw.lines(surface, trail, False,
                                   [(x + 14, y + 2), (x + 25, y - 5),
                                    (x + 31, y), (x + 28, y + 9)], width=2)
@@ -561,6 +561,8 @@ class Expedition:
         hero_x = 103
         if phase in ("journey", "encounter"):
             hero_x += snapshot.progress // 2
+        if snapshot.tribe:
+            hero_x += max(0, 16 + 12 * (min(snapshot.party_size, 11) - 1) - 103)
         if trail_fight:
             _, art, progress = trail_fight
             approach = max(0, 1 - progress / .18)
@@ -576,8 +578,6 @@ class Expedition:
         elif phase == "return":
             hero_x += 22 + min(130, int(phase_seconds * 6))
             self.draw_return(surface, seconds, snapshot.boss_won)
-        if snapshot.tribe:
-            hero_x += max(0, 16 + 12 * (min(snapshot.party_size, 11) - 1) - 103)
         self.draw_party(surface, seconds, hero_x, stride, party_phase)
 
         pygame.draw.rect(surface, "#253747", (7, 6, 306, 69), border_radius=3)

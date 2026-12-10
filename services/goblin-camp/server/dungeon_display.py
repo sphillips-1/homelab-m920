@@ -9,6 +9,7 @@ import pygame
 
 ART = Path(__file__).with_name("art") / "dungeon"
 ENEMY_ART = ART.with_name("tiny-rpg-enemies")
+COMBAT_GROUND_Y = 149
 BOSS_ENEMIES = {
     "cratebreaker": "Minotaur", "wickwhistle": "Warlock", "barrelfox": "Demon C",
     "brineguard": "Black Knight B", "pepperjack": "Blood Monster A",
@@ -18,9 +19,9 @@ BOSS_ENEMIES = {
     "bellowsback": "Black Knight A",
 }
 TRAIL_ENEMIES = {
-    "barrelfox": ("Hellbat", 28, 136),
-    "brineguard": ("Hellhound", 30, 149),
-    "cratebreaker": ("Lava Slime", 29, 149),
+    "barrelfox": ("Hellbat", 28, -13),
+    "brineguard": ("Hellhound", 30, 0),
+    "cratebreaker": ("Lava Slime", 29, 0),
 }
 TRAIL_FIGHTS = (
     (18, 29, "Bone scout", "barrelfox"),
@@ -123,18 +124,19 @@ def trail_sprite(art):
 
 def draw_trail_monster(surface, art, progress, seconds, x):
     beat = seconds % 1
-    name, height, ground = TRAIL_ENEMIES[art]
+    name, height, elevation = TRAIL_ENEMIES[art]
+    anchor_y = COMBAT_GROUND_Y + elevation
     if progress >= .97 and enemy_clip(name, "idle", height):
         return
-    if draw_enemy(surface, name, height, x, ground, seconds,
+    if draw_enemy(surface, name, height, x, anchor_y, seconds,
                   (beat - .25) / .55 if .25 <= beat <= .8 else None):
-        pygame.draw.rect(surface, "#463949", (x - 12, ground - height - 7, 24, 3))
+        pygame.draw.rect(surface, "#463949", (x - 12, anchor_y - height - 7, 24, 3))
         pygame.draw.rect(surface, "#e28575",
-                         (x - 12, ground - height - 7, round(24 * (1 - progress)), 3))
+                         (x - 12, anchor_y - height - 7, round(24 * (1 - progress)), 3))
         return
     recoil = max(0, 1 - abs(beat - .5) * 8)
     x += round(recoil * 5)
-    y = 148 - round(abs(sin(seconds * 5)) * 2)
+    y = COMBAT_GROUND_Y - round(abs(sin(seconds * 5)) * 2)
     sprite = trail_sprite(art)
     if progress >= .85:
         falling = (progress - .85) / .15
@@ -174,7 +176,7 @@ def draw_boss(surface, boss, seconds):
     height = {"Minotaur": 65, "Warlock": 58, "Flame Golem": 68}.get(name, 59)
     if enemy_clip(name, "idle", height):
         pygame.draw.ellipse(surface, "#272432", (211, 144, 48, 8))
-        draw_enemy(surface, name, height, 235, 149, seconds,
+        draw_enemy(surface, name, height, 235, COMBAT_GROUND_Y, seconds,
                    (beat - .30) / .65 if .30 <= beat <= .95 else None)
         return
     strike = max(0, 1 - 5 * abs(beat - .65))
@@ -182,7 +184,7 @@ def draw_boss(surface, boss, seconds):
     tint = pygame.Color(boss["tint"])
     sprite = left_facing_boss(boss.get("art", boss["id"]), boss["tint"] if "art" in boss else None)
     x = 235 - round(strike * (24 if gear in ("Shield", "Blade", "Clasp") else 7))
-    y = 149 - round(abs(sin(seconds * 4)) * 3)
+    y = COMBAT_GROUND_Y - round(abs(sin(seconds * 4)) * 3)
     pygame.draw.ellipse(surface, "#272432", (x - 24, 144, 48, 8))
     if move == "mist doubles" and beat < .58:
         reflection = sprite.copy()
