@@ -17,6 +17,7 @@ import pygame
 
 from .camp_classes import APPEARANCES
 from .camp_players import camp_adventurer_id
+from .camp_sprite_trial import CAMP_SPRITE_HEIGHT
 from .display import (
     Camp, CYD_PALETTE, DEFAULT_API_URL, Expedition, FPS, Poller, SIZE as EXPEDITION_SIZE,
     SNAPSHOT_LIMIT, goblin_sprite, rgb565,
@@ -41,7 +42,7 @@ IDLE_SPOTS = (
 )
 # Scout routes leave the doorway, fire, and main foreground path open.
 SCOUT_SPOTS = ((218, 260), (487, 275), (75, 226), (567, 235),
-               (135, 328), (403, 302), (207, 333), (580, 332))
+               (120, 328), (403, 302), (217, 333), (580, 332))
 SCOUT_ROTATION_SECONDS = 6
 IDLE_DURATION = {"cook": (4, 7), "eat": (3, 5), "rest": (5, 9)}
 SCUFFLE_DURATION = 2.2
@@ -384,11 +385,15 @@ class CampGame:
             return frames[int(seconds * (10 if walking else 4)) % len(frames)]
         return None
 
-    def recruit_sprite(self, seat, palette, class_id, facing_left, walking, seconds, height):
+    def recruit_sprite(self, seat, palette, class_id, facing_left, walking, seconds, height=None):
         frame = self.sprite_frame(class_id, "Left" if facing_left else "Right", walking, seconds)
         if frame is None:
             head = CAMP_HEADS[(seat - 1) % len(CAMP_HEADS)]
             frame = camp_goblin(head, palette, class_id, facing_left)
+            if height is None:
+                return frame
+        if height is None:
+            height = CAMP_SPRITE_HEIGHT
         size = (max(1, round(height * frame.get_width() / frame.get_height())), height)
         return pygame.transform.scale(frame, size)
 
@@ -520,11 +525,14 @@ class CampGame:
             speed = seconds * 0.9 + slot
             x = center + round(sin(speed) * 14)
             sprite = self.recruit_sprite(slot + 1, player["palette"], player["class_id"],
-                                         sin(speed + 1.57) < 0, True, seconds, 32)
+                                         sin(speed + 1.57) < 0, True, seconds)
             position = sprite.get_rect(midbottom=(x, feet - round(abs(sin(seconds * 9 + slot)) * 2)))
-            pygame.draw.ellipse(surface, "#3d4336", (x - 10, feet - 2, 20, 4))
+            position.clamp_ip(surface.get_rect().inflate(-4, -4))
+            x = position.centerx
+            pygame.draw.ellipse(surface, "#3d4336" if not night else "#18242b",
+                                (x - 15, feet - 3, 30, 7))
             if slot == self.selected:
-                pygame.draw.ellipse(surface, "#f1ca78", (x - 13, feet - 4, 26, 8), width=2)
+                pygame.draw.ellipse(surface, "#f1ca78", (x - 20, feet - 6, 40, 12), width=2)
             surface.blit(sprite, position)
             self.goblin_hits.append((position.inflate(4, 4), slot))
 

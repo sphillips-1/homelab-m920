@@ -8,6 +8,9 @@ import pygame
 from .dungeon import RECRUIT_ART
 
 
+CAMP_SPRITE_HEIGHT = 52
+
+
 SOLDIER_SKIN = {
     "#f2dad2": "#b8d08a",
     "#be9b97": "#7d984b",
@@ -230,7 +233,7 @@ def apply_tiny_rpg_roster(sprites, folder):
                 raise ValueError(f"Invalid {count}-frame Camp strip: {path}")
             cell = width // count
             # Match the camp's display scale while preserving each strip's baseline.
-            size = (round(52 * cell / height), 52)
+            size = (round(CAMP_SPRITE_HEIGHT * cell / height), CAMP_SPRITE_HEIGHT)
             right = tuple(
                 pygame.transform.scale(strip.subsurface((i * cell, 0, cell, height)), size)
                 for i in range(count)
