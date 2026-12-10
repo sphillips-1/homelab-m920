@@ -6,6 +6,7 @@ const roster = byId("roster");
 const rosterTitle = byId("roster-title");
 const menu = byId("menu");
 const actions = byId("actions");
+const LEADER_COUNT = 4;
 let players = [];
 let selected = null;
 let expedition = false;
@@ -42,15 +43,17 @@ function updatePlayers(next) {
 
 function createSeat(index) {
   const goblin = element("button", "", "scene-target");
+  goblin.hidden = true;
+  goblin.addEventListener("click", () => select(index));
+  clearing.prepend(goblin);
+  if (index >= LEADER_COUNT) return {goblin};
+
   const entry = element("button");
   const name = element("strong");
   const status = element("span", "", "roster-status");
   entry.append(name, status);
-  for (const button of [goblin, entry]) {
-    button.hidden = true;
-    button.addEventListener("click", () => select(index));
-  }
-  clearing.prepend(goblin);
+  entry.hidden = true;
+  entry.addEventListener("click", () => select(index));
   entry.dataset.slot = index;
   roster.append(entry);
   roster.append(...[...roster.children].sort((a, b) => Number(a.dataset.slot) - Number(b.dataset.slot)));
@@ -135,19 +138,19 @@ function connectScene() {
 }
 
 function render() {
-  const tribeSize = players.filter(Boolean).length;
-  rosterTitle.textContent = tribeSize ? `Camp roster · ${tribeSize}` : "Camp roster";
+  const rescuedCount = players.slice(LEADER_COUNT).filter(Boolean).length;
   seats.forEach(({goblin, entry, name, status}, index) => {
     const player = players[index];
-    entry.hidden = !player;
+    if (entry) entry.hidden = !player;
     if (!player) {
       goblin.hidden = true;
       return;
     }
     goblin.setAttribute("aria-label", player.name);
     goblin.setAttribute("aria-pressed", selected === index);
+    if (!entry) return;
     entry.setAttribute("aria-pressed", selected === index);
-    name.textContent = player.name;
+    name.textContent = `${player.name} · ${rescuedCount} rescued`;
     status.textContent = player.class_name +
       (player.lines[0] && player.kind !== "details" ? " · " + player.lines[0] : "");
   });
@@ -178,7 +181,7 @@ function closeMenu() {
   const {goblin, entry} = seats[selected];
   selected = null;
   render();
-  (goblin.hidden ? entry : goblin).focus();
+  (goblin.hidden ? entry ?? rosterTitle : goblin).focus();
 }
 byId("close").addEventListener("click", closeMenu);
 document.addEventListener("keydown", event => {
