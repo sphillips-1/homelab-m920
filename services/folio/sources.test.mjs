@@ -41,9 +41,10 @@ test('searches matching Torznab feeds and resolves releases for the original req
   const title = { id: 1, title: 'Book', format: 'audio' };
   assert.deepEqual(await manager.search({ ...title, format: 'ebook' }), { results: [], searched: [], failures: [] });
   assert.equal(requests.mock.callCount(), 0);
-  const { results, searched, failures } = await manager.search(title);
+  const { results, searched, failures, failureDetails } = await manager.search(title);
   assert.deepEqual(searched, ['Indexer', 'Empty indexer']);
   assert.deepEqual(failures, ['Offline indexer']);
+  assert.deepEqual(failureDetails, [{ source: 'Offline indexer', reason: 'HTTP 503' }]);
   assert.equal(results.length, 2);
   const [{ id, ...release }, second] = results;
   assert.deepEqual(release, { title: 'Book & Audio', seeders: 9, source: 'Indexer' });

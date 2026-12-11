@@ -4,6 +4,8 @@ import { magnetHash } from './downloader.mjs';
 const categories = { ebook: '7020', audio: '3030' };
 const maxBytes = 2 * 1024 * 1024;
 
+class SourceResponseError extends Error {}
+
 function endpoint(value) {
   const url = new URL(value);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) throw new Error();
@@ -17,13 +19,13 @@ async function fetchSource(url) {
 async function readLimited(response) {
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    throw new Error();
+    throw new SourceResponseError(response.ok ? 'empty response' : 'HTTP ' + response.status);
   }
   const chunks = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
-    if (size > maxBytes) throw new Error();
+    if (size > maxBytes) throw new SourceResponseError('response exceeded the size limit');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, size);
@@ -41,7 +43,8 @@ function xmlText(value = '') {
 }
 
 function releases(xml, source) {
-  if (!/<rss\b/i.test(xml) || /<error\b/i.test(xml)) throw new Error();
+  if (/<error\b/i.test(xml)) throw new SourceResponseError('indexer returned an API error');
+  if (!/<rss\b/i.test(xml)) throw new SourceResponseError('response was not an RSS feed');
   const results = [];
   for (const [, item] of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
     const field = name => xmlText(item.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>', 'i'))?.[1]);
@@ -189,12 +192,20 @@ export function sourceManager(db, body, json, error) {
           return { ...result, id, source: source.name, ...(source.protocol === 'nzb' ? { protocol: 'nzb' } : {}) };
         });
         return { found, searched: source.name };
-      } catch { return { failed: source.name }; }
+      } catch (problem) {
+        let reason = 'could not read the feed';
+        if (problem instanceof SourceResponseError) reason = problem.message;
+        else if (problem?.name === 'TimeoutError' || problem?.name === 'AbortError') reason = 'request timed out';
+        else if (problem instanceof TypeError) reason = 'could not connect to the feed';
+        return { failed: source.name, reason };
+      }
     }));
+    const failureDetails = groups.filter(group => group.failed).map(({ failed, reason }) => ({ source: failed, reason }));
     return {
       results: groups.flatMap(group => group.found ?? []).sort((a, b) => b.seeders - a.seeders),
       searched: groups.flatMap(group => group.searched ? [group.searched] : []),
-      failures: groups.flatMap(group => group.failed ? [group.failed] : [])
+      failures: failureDetails.map(detail => detail.source),
+      ...(failureDetails.length ? { failureDetails } : {})
     };
   }
 

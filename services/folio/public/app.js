@@ -220,12 +220,13 @@ async function searchSources(title) {
   showEditor(title.title, [message], 'Send to downloader', null);
   save.hidden = true;
   try {
-    const { results, searched, failures } = await api(path + '/releases', 'POST', {});
+    const { results, searched, failures, failureDetails } = await api(path + '/releases', 'POST', {});
     if (!dialog.open || !fields.contains(message)) return;
     message.textContent = [
       !searched.length && !failures.length ? 'No enabled sources for this format.' : '',
       searched.length ? (results.length ? 'Searched ' : 'No releases found in ') + searched.join(', ') + '.' : '',
-      failures.length ? 'Could not search ' + failures.join(', ') + '.' : '',
+      failures.length ? 'Could not search ' + (failureDetails?.map(({ source, reason }) =>
+        source + ' (' + reason + ')') ?? failures).join(', ') + '.' : '',
       results.length && !title.downloaderEnabled ? 'Configure a download client for this format.' : ''
     ].filter(Boolean).join(' ');
     if (!results.length) return;
