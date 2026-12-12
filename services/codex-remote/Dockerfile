@@ -4,4 +4,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap ca-c
     && npm install -g @openai/codex@0.177.1 && codex remote-control pair --help
 USER node
 WORKDIR /workspace
-CMD ["sh", "-ec", "until codex login status >/dev/null 2>&1; do sleep 5; done; exec codex remote-control --no-daemon"]
+CMD ["sh", "-ec", "until codex login status >/dev/null 2>&1; do sleep 5; done; codex remote-control start; trap 'codex remote-control stop; exit 0' TERM INT; while codex app-server daemon version >/dev/null; do sleep 5 & wait $!; done; exit 1"]
