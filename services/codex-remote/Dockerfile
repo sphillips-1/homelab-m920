@@ -1,0 +1,7 @@
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap ca-certificates git openssh-client ripgrep \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install -g @openai/codex@0.177.1 && codex remote-control pair --help
+USER node
+WORKDIR /workspace
+CMD ["sh", "-ec", "until codex login status >/dev/null 2>&1; do sleep 5; done; exec codex remote-control --no-daemon"]

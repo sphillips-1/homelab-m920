@@ -1,0 +1,16 @@
+services:
+  codex-remote:
+    build: .
+    image: homelab-codex-remote:local
+    container_name: codex-remote
+    hostname: m920
+    init: true
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /srv/homelab/appdata/codex-remote/home:/home/node
+      - /srv/homelab/appdata/codex-remote/workspace:/workspace
+
