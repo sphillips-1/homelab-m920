@@ -28,3 +28,31 @@ jobs:
           command_path=/usr/local/sbin/homelab-setup-video-storage
           cmp -- scripts/setup-m920-video-storage.sh "$command_path"
           sudo --non-interactive "$command_path"
+      - name: Refresh stale media mounts after SSD reconnection
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/check-m920-video-storage.sh
+          device=$(findmnt -rn -M /srv/homelab/video-data -o MAJ:MIN)
+          for path in movies tv audiobooks; do
+            [[ $(findmnt -rn -M "/srv/homelab/media/$path" -o MAJ:MIN) == "$device" ]]
+          done
+          mounted() {
+            local pid
+            pid=$(docker inspect -f '{{.State.Pid}}' "$1") || return 1
+            awk -v dev="$device" -v path="$2" '$5 == path && $3 == dev {ok=1} END {exit !ok}' "/proc/$pid/mountinfo"
+          }
+          refresh() {
+            [[ $(docker inspect -f '{{.State.Running}}' "$1") == true ]] || return 0
+            if ! mounted "$1" "$2"; then
+              bash scripts/check-m920-video-storage.sh
+              docker restart -t 60 "$1"
+              mounted "$1" "$2"
+            fi
+          }
+          refresh holyarrs-qbittorrent-video-1 /data
+          refresh holyarrs-holyarrs-1 /data
+          refresh audiobookshelf /audiobooks
+          refresh folio-folio-1 /data/media/audiobooks
+          refresh jellyfin /media/video-movies
+          refresh beszel-agent /extra-filesystems/media__Homelab_Media
