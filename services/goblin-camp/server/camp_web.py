@@ -9,7 +9,9 @@ from time import monotonic
 
 from fastapi import Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+from threading import Lock
+from .camp_players import camp_adventurer_id
 from fastapi.staticfiles import StaticFiles
 
 from . import dungeon
@@ -47,9 +49,43 @@ class BrowserScene:
         }
 
 
-def mount_camp(app, check_host, web_hosts, public_origin, camp, adventures, sprite_pack):
+def mount_camp(app, check_host, web_hosts, public_origin, camp, adventures, sprite_pack,
+               check_camp_request, controller_seat):
     pygame.font.init()
     sprites = load_camp_sprites(sprite_pack)
+    scenes = {}
+    scene_lock = Lock()
+    headers = {"Cache-Control": "private, no-store, no-transform"}
+    palette = [((i >> 5) * 255 // 7, ((i >> 2) & 7) * 255 // 7, (i & 3) * 85) for i in range(256)]
+
+    @app.get("/api/v1/camp/scene")
+    def controller_frame(request: Request):
+        check_camp_request(request)
+        seat = controller_seat(request)
+        if seat not in (1, 2):
+            return Response(status_code=403, headers=headers)
+        with scene_lock:
+            now = monotonic()
+            game, snapshot, observed = scenes.get(seat, (None, None, 0))
+            if snapshot is None or now - observed >= 0.75:
+                member = camp_adventurer_id(seat)
+                raid = next((r for r in adventures.current_tribe()
+                             if any(p["adventurer_id"] == member for p in r["party"])), None)
+                if raid is None:
+                    scenes.pop(seat, None)
+                    return Response(status_code=204, headers=headers)
+                game = game or CampGame(sprites, draw_interaction_menu=False)
+                snapshot, observed = parse_snapshot(raid), now
+                scenes[seat] = game, snapshot, observed
+            game.expedition.draw(game.expedition_canvas, now, snapshot, now - observed)
+            # Send the action between the browser HUD and caption as packed RGB332.
+            strip = game.expedition_canvas.subsurface((0, 75, 320, 84))
+            scaled = pygame.transform.scale(strip, (240, 63))
+            pixels = pygame.Surface(scaled.get_size(), depth=8)
+            pixels.set_palette(palette)
+            pixels.blit(scaled, (0, 0))
+            return Response(pygame.image.tostring(pixels, "P"), media_type="application/octet-stream",
+                            headers={**headers, "X-Expedition-Id": snapshot.adventure_id})
 
     @app.get("/", include_in_schema=False)
     def index(request: Request):

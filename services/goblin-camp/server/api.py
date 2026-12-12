@@ -117,10 +117,6 @@ def create_app(
         if request.url.hostname not in web_hosts:
             raise HTTPException(status_code=403, detail="Host is not configured for Goblin Camp")
 
-    if camp_web_hosts:
-        from .camp_web import mount_camp
-        mount_camp(app, check_web_host, web_hosts, camp_web_origin, camp, adventures, camp_web_sprite_pack)
-
     def check_camp_request(request):
         if camp_web_hosts:
             check_web_host(request)
@@ -143,6 +139,11 @@ def create_app(
                 "goblin-camp-king": 3,
             }.get(request.headers.get("x-authentik-username"))
         return None
+
+    if camp_web_hosts:
+        from .camp_web import mount_camp
+        mount_camp(app, check_web_host, web_hosts, camp_web_origin, camp, adventures, camp_web_sprite_pack,
+                   check_camp_request, controller_seat)
 
     @app.get("/api/v1/camp")
     def camp_snapshot(request: Request, dungeon: bool = False):
