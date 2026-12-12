@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: production-deployment
+  group: codex-remote-deployment
   cancel-in-progress: false
 
 jobs:
@@ -39,4 +39,3 @@ jobs:
           docker compose up -d --wait --wait-timeout 30
           docker compose exec -T codex-remote codex remote-control --help
           docker compose exec -T codex-remote codex --version
-
