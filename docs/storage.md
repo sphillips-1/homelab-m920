@@ -189,3 +189,7 @@ docker exec audiobookshelf test -f \
 "/audiobooks/Casualfarmer/Beware of Chicken/Beware of Chicken 4 - A Xianxia Cultivation Novel/Beware of Chicken 4 A Xianxia Cultivation Novel Beware of Chicken, Book 4.m4b" \
 && echo "BOOK 4 FILE: OK" \
 || echo "BOOK 4 FILE: MISSING"
+
+## Media SSD reserve
+
+After the video mount passes validation, deployment maintains a 1% ext4 reserve on the external media SSD. This makes about 37 GiB more available to applications. To restore the previous 5% policy, set percent=5 in scripts/set-media-reserve.sh and deploy through GitHub Actions. Reverting the commit alone leaves the on-disk setting unchanged.

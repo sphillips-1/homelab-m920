@@ -184,6 +184,7 @@ docker exec -i authentik-worker ak shell \
 log "Configuring Jellyfin host-specific LAN and GPU values"
 bash "${REPO_DIR}/scripts/configure-jellyfin-host.sh"
 if bash "${REPO_DIR}/scripts/check-m920-video-storage.sh"; then
+    bash "${REPO_DIR}/scripts/set-media-reserve.sh"
     jellyfin_dir="${SERVICES_DIR}/jellyfin"
     holyarrs_compose=(-f "${SERVICES_DIR}/holyarrs/compose.yml")
     if [[ -s /srv/homelab/appdata/holyarrs-tls/https.conf ]]; then
