@@ -361,6 +361,7 @@ class PartyPresentation:
 
 class Expedition:
     def __init__(self, party_sprite=None):
+        self.landscape = False
         self.party_sprite = party_sprite
         self.layers = forest_layers()
         self.backdrop = pygame.Surface(SIZE)
@@ -394,8 +395,10 @@ class Expedition:
         tribe = self.party.snapshot.tribe
         if tribe:
             members = list(enumerate(self.party.members))
-            columns = min(11, len(members))
-            formation = [(12 * (index % columns - columns + 1), -8 * (index // columns))
+            columns = min(5 if self.landscape else 11, len(members))
+            row_height = 4 if self.landscape else 8
+            formation = [(12 * (index % columns - columns + 1),
+                          -row_height * (index // columns) - (6 * (index % 2) if self.landscape else 0))
                          for index, _ in members]
             poses = zip(reversed(members), reversed(formation))
         else:
@@ -418,7 +421,8 @@ class Expedition:
                 walking = True
                 fighting = False
             elif fighting:
-                x += BOSS_LUNGE[beat] if phase == "boss" else BOSS_LUNGE[beat] * 2 // 3
+                lunge = BOSS_LUNGE[beat] if phase == "boss" else BOSS_LUNGE[beat] * 2 // 3
+                x += lunge // 3 if self.landscape else lunge
                 step = BOSS_LIFT[beat]
             feet = (dungeon_display.COMBAT_GROUND_Y if tribe else 146) + offset_y
             sprite = None
@@ -527,9 +531,13 @@ class Expedition:
             pygame.draw.rect(surface, ("#f9d580", "#f6bb84", "#c5e0a1")[i % 3],
                              (x, 141 - phase, 2, 2))
 
-    def draw(self, surface, seconds, snapshot, age=0):
+    def draw(self, surface, seconds, snapshot, age=0, *, landscape=False):
+        self.landscape = landscape
         self.party.update(snapshot, seconds)
-        phase = snapshot.phase
+        dungeon_room = dungeon.BOSSES.get(snapshot.destination)
+        # The server's random reward encounter can overlap any corridor fight.
+        # Keep the same scrolling clock and choreography across that boundary.
+        phase = "journey" if dungeon_room and snapshot.phase == "encounter" else snapshot.phase
         phase_key = (snapshot.adventure_id, phase)
         if phase_key != self.phase_key:
             self.phase_key = phase_key
@@ -540,14 +548,13 @@ class Expedition:
             distance += int(seconds * 26)
         elif phase == "return":
             distance += int(phase_seconds * 26)
-        dungeon_room = dungeon.BOSSES.get(snapshot.destination)
         trail_fight = None
         party_phase = phase
         if dungeon_room:
             floor, boss = dungeon_room
             if phase in ("journey", "return"):
                 if phase == "journey":
-                    for start, end, name, art in dungeon_display.TRAIL_FIGHTS:
+                    for fight_number, (start, end, name, art) in enumerate(dungeon_display.TRAIL_FIGHTS, 1):
                         if start <= snapshot.progress < end:
                             trail_fight = name, art, (snapshot.progress - start) / (end - start)
                             if trail_fight[2] >= .18:
@@ -572,22 +579,27 @@ class Expedition:
             hero_x += snapshot.progress // 2
         if snapshot.tribe:
             hero_x += max(0, 16 + 12 * (min(snapshot.party_size, 11) - 1) - 103)
+        if landscape:
+            # The 160-pixel camera spans x=128..287. Leave room for the back row.
+            hero_x = 188
         if trail_fight:
             _, art, progress = trail_fight
             approach = max(0, 1 - progress / .18)
             dungeon_display.draw_trail_monster(surface, art, progress, seconds,
-                                               hero_x + 78 + round(130 * approach))
+                                               hero_x + (46 + round(72 * approach) if landscape else 78 + round(130 * approach)))
         if phase == "boss":
             if dungeon_room:
-                dungeon_display.draw_boss(surface, boss, seconds)
+                dungeon_display.draw_boss(surface, boss, seconds, landscape=landscape)
             else:
                 self.draw_boss(surface, seconds, int(seconds * 8) % len(BOSS_LUNGE) == 4)
         elif phase == "encounter":
             self.draw_encounter(surface, seconds, snapshot.event)
         elif phase == "return":
-            hero_x += 22 + min(130, int(phase_seconds * 6))
+            hero_x += 22 if landscape else 22 + min(130, int(phase_seconds * 6))
             self.draw_return(surface, seconds, snapshot.boss_won)
         self.draw_party(surface, seconds, hero_x, stride, party_phase)
+        if dungeon_room and phase in ("journey", "boss"):
+            dungeon_display.draw_fight_track(surface, snapshot.progress, phase == "boss", landscape)
 
         pygame.draw.rect(surface, "#253747", (7, 6, 306, 69), border_radius=3)
         pygame.draw.rect(surface, "#59716a", (7, 6, 306, 69), width=1, border_radius=3)
@@ -610,20 +622,20 @@ class Expedition:
         pygame.draw.rect(surface, "#435667", (14, 64, 291, 4))
         pygame.draw.rect(surface, "#d6bb75", (14, 64, 291 * snapshot.progress // 100, 4))
         notice = self.party.banner(seconds)
-        if notice:
+        if notice and not landscape:
             text = f"{notice}  |  {loot_bonus}"
             pygame.draw.rect(surface, "#364b4d", (7, 79, min(306, self.font.size(text)[0] + 14), 16), border_radius=3)
             self.write(surface, text, 14, 82)
 
         if phase == "journey":
             if party_phase == "skirmish":
-                description = f"Fighting {dungeon_display.trail_name(*trail_fight[:2]).lower()}"
+                description = f"Fight {fight_number}/3 · {dungeon_display.trail_name(*trail_fight[:2])}"
             else:
                 description = "Exploring the dungeon" if dungeon_room else "Traveling"
         elif phase == "encounter":
             description = snapshot.event or "Trail encounter"
         elif phase == "boss":
-            description = (f'{boss["name"]} · {boss["room"]}' if dungeon_room
+            description = (f'Boss · {boss["name"]} · {boss["room"]}' if dungeon_room
                            else snapshot.event or "Facing the woodland guardian")
         else:
             description = "Victory! Returning to camp" if snapshot.boss_won else "Retreating to camp"

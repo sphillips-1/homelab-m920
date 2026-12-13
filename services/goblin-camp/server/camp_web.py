@@ -77,10 +77,13 @@ def mount_camp(app, check_host, web_hosts, public_origin, camp, adventures, spri
                 game = game or CampGame(sprites, draw_interaction_menu=False)
                 snapshot, observed = parse_snapshot(raid), now
                 scenes[seat] = game, snapshot, observed
-            game.expedition.draw(game.expedition_canvas, now, snapshot, now - observed)
-            # Send the action between the browser HUD and caption as packed RGB332.
-            strip = game.expedition_canvas.subsurface((0, 75, 320, 84))
-            scaled = pygame.transform.scale(strip, (240, 63))
+            landscape = request.query_params.get("view") == "landscape-v1"
+            game.expedition.draw(game.expedition_canvas, now, snapshot, now - observed, landscape=landscape)
+            if landscape:
+                scaled = game.expedition_canvas.subsurface((128, 75, 160, 84))
+            else:
+                strip = game.expedition_canvas.subsurface((0, 75, 320, 84))
+                scaled = pygame.transform.scale(strip, (240, 63))
             pixels = pygame.Surface(scaled.get_size(), depth=8)
             pixels.set_palette(palette)
             pixels.blit(scaled, (0, 0))

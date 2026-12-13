@@ -73,6 +73,18 @@ def draw_enemy(surface, name, height, x, y, seconds, attack=None):
     return True
 
 
+def draw_fight_track(surface, progress, boss_active, landscape=False):
+    # Keep the track above the party, clear of the boss and its attack frames.
+    surface = surface.subsurface((131 if landscape else 247, 79, 66, 15))
+    pygame.draw.rect(surface, "#253747", (0, 0, 66, 15), border_radius=3)
+    pygame.draw.line(surface, "#59716a", (9, 7), (55, 7), 2)
+    for index, (start, end, _, _) in enumerate(TRAIL_FIGHTS):
+        color = "#87d492" if progress >= end or boss_active else "#d6bb75" if progress >= start else "#59716a"
+        pygame.draw.circle(surface, color, (9 + 14 * index, 7), 4)
+    pygame.draw.polygon(surface, "#ff9583" if boss_active else "#a57679",
+                        [(49, 3), (52, 6), (55, 1), (58, 6), (61, 3), (60, 12), (50, 12)])
+
+
 def trail_name(name, art):
     enemy, height, _ = TRAIL_ENEMIES[art]
     return enemy if enemy_clip(enemy, "idle", height) else name
@@ -170,10 +182,12 @@ def draw_room(surface, floor, boss, phase, seconds):
             pygame.draw.rect(surface, "#f49f61", (x, 173 - age, 2, 2))
 
 
-def draw_boss(surface, boss, seconds):
+def draw_boss(surface, boss, seconds, *, landscape=False):
     beat = (seconds * .5) % 1
     name = BOSS_ENEMIES[boss.get("art", boss["id"])]
     height = {"Minotaur": 65, "Warlock": 58, "Flame Golem": 68}.get(name, 59)
+    if landscape:
+        height = min(height, 56)
     if enemy_clip(name, "idle", height):
         pygame.draw.ellipse(surface, "#272432", (211, 144, 48, 8))
         draw_enemy(surface, name, height, 235, COMBAT_GROUND_Y, seconds,
