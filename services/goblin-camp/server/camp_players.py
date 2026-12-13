@@ -445,7 +445,7 @@ class CampPlayers:
             else:
                 player["activity"] = {"kind": "expedition", "id": result["adventure"]["id"]}
 
-    def view(self, seat, player, active, now, label, tribe, defeated, expeditions=(), available=0):
+    def view(self, seat, player, active, now, label, tribe, defeated, expeditions=(), available=0, controller=False):
         options = self.options(player, active, now, tribe, defeated, expeditions)
         lines = [label]
         if tribe and active:
@@ -454,7 +454,26 @@ class CampPlayers:
         if tribe and player["activity"]["kind"] == "expedition" and options and active["party_size"] > sum(
                 not member["adventurer_id"].startswith("camp-recruit-") for member in active["party"]):
             lines.append("Running away costs one rescued goblin")
-        if player["activity"]["kind"] == "dungeon":
+        if controller and tribe and player["activity"]["kind"] in ("camp", "dungeon"):
+            options = [(action, title) for action, title in options
+                       if action != "dungeon" and not action.startswith("join-")]
+            if player["activity"]["kind"] == "dungeon":
+                options = [("cancel", "Back")]
+                lines = ["At camp"]
+            if now is not None:
+                busy = {raid["destination_id"] for raid in expeditions}
+                # Prefer the deeper floor when two encounters need the same party.
+                target = max((
+                    (required, floor["number"], boss["id"])
+                    for destination, (floor, boss) in dungeon.BOSSES.items()
+                    if destination not in defeated and destination not in busy
+                    and (required := dungeon.required_party_size(floor, boss)) <= 1 + available
+                ), default=None)
+                if target:
+                    options.insert(0, (f"fight-{target[2]}", "Expedition"))
+                else:
+                    lines.append("No expedition available")
+        elif player["activity"]["kind"] == "dungeon":
             options = [("cancel", "Back")]
             if tribe:
                 party_size = 1 + available
@@ -588,7 +607,7 @@ class CampPlayers:
                 defeated = rescued_bosses
                 if not browser_dungeon and active and active["destination_id"] in dungeon.BOSSES:
                     defeated = dungeon.player_defeats(db, player["id"], player["boss_reset_serial"])
-                view = self.view(seat, player, active, now, label, browser_dungeon, defeated, tribe, available)
+                view = self.view(seat, player, active, now, label, browser_dungeon, defeated, tribe, available, controller=seat == controller_seat)
                 if (command and command.seat == seat and command.revision == player["revision"]
                         and json.dumps(player) == original and command.action in dict(view["options"])):
                     self.perform(db, seat, player, command.action, now, browser_dungeon)
@@ -604,7 +623,7 @@ class CampPlayers:
                     db.execute("UPDATE camp_players SET state = ? WHERE seat = ?", (json.dumps(player), seat))
                 players.append((seat, player, label, defeated))
             views = [self.view(seat, player, player_expedition(player), now, label, browser_dungeon,
-                               defeated, tribe, available)
+                               defeated, tribe, available, controller=seat == controller_seat)
                      for seat, player, label, defeated in players]
             if browser_dungeon and controller_seat is None:
                 away_ids = dungeon.away_ids(tribe)
