@@ -40,9 +40,17 @@ setup and verification.
 ## Deploy and verify
 
 Push reviewed changes to `main` or select **Actions → Deploy → Run workflow →
-main**. The workflow validates, applies Terraform, and invokes the host
+main**. Deploy runs shared code and container checks and invokes the host
 release entry point. That entry point validates Compose, pulls images,
 deploys services, reconciles settings, and checks readiness.
+
+Changes under `terraform/` or to `scripts/apply-authentik-blueprint.sh`
+trigger **Terraform** separately. Terraform-only pushes skip Deploy.
+Mixed pushes start both workflows with independent queues and separate
+`infrastructure` approvals. If services require new infrastructure, approve
+Terraform first and verify the apply before approving Deploy. For changes
+to the Terraform workflow itself, use **Actions → Terraform → Run workflow**
+on main to apply explicitly. An unavailable backend does not block Deploy.
 
 Use `scripts/verify-services.sh` for local readiness,
 `scripts/verify-jellyfin-gpu.sh` for Quick Sync, and
@@ -52,8 +60,8 @@ Pair accounts and enter protected credentials using the service guides.
 
 ## Recovery automation gaps
 
-The current pipeline expects the Terraform adoption gate to be set and can
-require a reachable Authentik API before the host deployment job. Service
+The Terraform workflow expects the adoption gate to be set and can
+require a reachable Authentik API. Service
 reconciliation also assumes existing state in places such as Beszel's owner
 account. The torrent and audiobook checks expect specific disk UUIDs, so
 substitute disks require reviewed configuration changes. A first-ever
