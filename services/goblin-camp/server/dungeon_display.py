@@ -30,6 +30,24 @@ TRAIL_FIGHTS = (
 )
 
 
+def card_scene(floor, boss, active):
+    """Use the same room aliases and fight windows as the landscape renderer."""
+    phase = active["phase"]
+    progress = active["progress_percent"]
+    art = boss.get("art", boss["id"])
+    number = floor.get("art_floor", floor["number"])
+    enemy = ""
+    if phase == "boss":
+        enemy = BOSS_ENEMIES.get(art, "")
+    elif phase == "journey":
+        for start, end, _, key in TRAIL_FIGHTS:
+            if start <= progress < end:
+                enemy = TRAIL_ENEMIES[key][0]
+                break
+    return {"version": 1, "phase": phase, "progress": progress, "party": active["party_size"],
+            "room": f"{art}-room" if phase == "boss" else f"floor-{number}", "enemy": enemy}
+
+
 @lru_cache(maxsize=None)
 def enemy_clip(name, action, height):
     path = ENEMY_ART / f"{name}-{action}.png"

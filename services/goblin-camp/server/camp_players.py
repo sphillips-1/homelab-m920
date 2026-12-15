@@ -569,7 +569,11 @@ class CampPlayers:
             recruit_class = dungeon.RECRUIT_ART.get(player["activity"].get("recruit_class_id"))
             if recruit_class:
                 lines.append(f"Recruit class · {recruit_class[0]}")
-        return {"seat": seat, "name": player["name"], "gender": "girl" if seat == 4 else "boy",
+        scene = {}
+        if controller and seat in (1, 2) and tribe and active and player["activity"]["kind"] == "expedition":
+            from .dungeon_display import card_scene
+            scene["card_scene"] = card_scene(floor, boss, active)
+        return {**scene, "seat": seat, "name": player["name"], "gender": "girl" if seat == 4 else "boy",
                 "level": 1 if tribe else player["level"], "class_id": player["class_id"],
                 "evolution_rank": 0 if tribe else player["evolution_rank"],
                 "class_name": "Leader" if tribe else self.classes[player["class_id"]]["name"],
