@@ -145,17 +145,23 @@ def create_app(
         mount_camp(app, check_web_host, web_hosts, camp_web_origin, camp, adventures, camp_web_sprite_pack,
                    check_camp_request, controller_seat)
 
+    def camp_response(request, dungeon, command=None):
+        check_camp_request(request)
+        seat = controller_seat(request)
+        players = camp.snapshot(command, controller_seat=seat, browser_dungeon=dungeon or bool(camp_web_hosts))
+        if seat in (1, 2) and request.headers.get("X-Camp-View") == "personal-v1":
+            player = players[seat - 1]
+            fields = ("seat", "name", "revision", "kind", "lines", "options", "card_scene")
+            return {"protocol_version": 1, "personal": {k: player[k] for k in fields if k in player}}
+        return {"protocol_version": 1, "players": players}
+
     @app.get("/api/v1/camp")
     def camp_snapshot(request: Request, dungeon: bool = False):
-        check_camp_request(request)
-        return {"protocol_version": 1, "players": camp.snapshot(
-            controller_seat=controller_seat(request), browser_dungeon=dungeon or bool(camp_web_hosts))}
+        return camp_response(request, dungeon)
 
     @app.post("/api/v1/camp")
     def camp_action(request: Request, body: CampCommand, dungeon: bool = False):
-        check_camp_request(request)
-        return {"protocol_version": 1, "players": camp.snapshot(
-            body, controller_seat=controller_seat(request), browser_dungeon=dungeon or bool(camp_web_hosts))}
+        return camp_response(request, dungeon, body)
 
     def check_handheld(device_id):
         if device_id.startswith("pi-camp-"):

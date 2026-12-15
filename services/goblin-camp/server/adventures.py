@@ -356,6 +356,12 @@ class AdventureStore:
             "destination_id": row["destination_id"],
             "phase": phase,
             "progress_percent": work * 100 // goal,
+            **({"playback": {
+                "travel_ms": max(0, projected_arrival - elapsed_at) if phase in ("journey", "encounter") else 0,
+                "full_ms": self._ceil_div(goal, speed),
+                "sync_ms": (return_ends if phase == "return" else boss_ends) - elapsed_at,
+                "remaining_ms": return_ends - elapsed_at,
+            }} if plan.get("tribe_rules") and phase in ("journey", "encounter", "boss", "return") else {}),
             "remaining_seconds": self._ceil_div(return_ends - elapsed_at, 1000),
             "boss_won": state["boss_won"],
             "event": event,
