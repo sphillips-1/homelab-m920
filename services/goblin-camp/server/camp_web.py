@@ -62,7 +62,7 @@ def mount_camp(app, check_host, web_hosts, public_origin, camp, adventures, spri
     def controller_frame(request: Request):
         check_camp_request(request)
         seat = controller_seat(request)
-        if seat not in (1, 2):
+        if seat not in (1, 2, 3):
             return Response(status_code=403, headers=headers)
         with scene_lock:
             now = monotonic()
