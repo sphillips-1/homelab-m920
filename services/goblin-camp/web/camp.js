@@ -140,7 +140,6 @@ function connectScene() {
 }
 
 function render() {
-  const rescuedCount = players.slice(LEADER_COUNT).filter(Boolean).length;
   seats.forEach(({goblin, entry, name, status}, index) => {
     const player = players[index];
     if (entry) entry.hidden = !player;
@@ -152,7 +151,7 @@ function render() {
     goblin.setAttribute("aria-pressed", selected === index);
     if (!entry) return;
     entry.setAttribute("aria-pressed", selected === index);
-    name.textContent = `${player.name} · ${rescuedCount} rescued`;
+    name.textContent = `${player.name} · ${player.rescued_count ?? 0} rescued`;
     status.textContent = player.class_name +
       (player.lines[0] && player.kind !== "details" ? " · " + player.lines[0] : "");
   });
@@ -168,6 +167,7 @@ function render() {
     byId("details").replaceChildren(...player.lines.filter(Boolean).map(line => element("li", line)));
     const buttons = player.options.map(([action, label]) => {
       const button = element("button", label);
+      if (action === "challenge") button.className = "challenge";
       button.addEventListener("click", () => send(action, selected + 1, players[selected].revision));
       return button;
     });

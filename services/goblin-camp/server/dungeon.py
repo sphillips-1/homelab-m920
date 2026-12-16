@@ -117,7 +117,7 @@ def recruit_member(row):
             "palette": row["seat"] % 8}
 
 
-def settle_tribe(db, plan, won, rng):
+def settle_tribe(db, plan, won, rng, leader_id):
     if won:
         boss = plan["dungeon_boss_id"]
         row = db.execute("SELECT * FROM camp_recruits WHERE boss_id = ?", (boss,)).fetchone()
@@ -125,10 +125,11 @@ def settle_tribe(db, plan, won, rng):
             seat = db.execute("SELECT COALESCE(MAX(seat), 4) + 1 FROM camp_recruits").fetchone()[0]
             name = f'{plan["boss_name"]}’s Scout'
             class_id = rng.choice(recruit_classes(plan["dungeon_floor"]))
-            db.execute("INSERT INTO camp_recruits(seat, boss_id, name, present, class_id) VALUES (?, ?, ?, 1, ?)",
-                       (seat, boss, name, class_id))
+            db.execute("INSERT INTO camp_recruits(seat, boss_id, name, present, class_id, rescued_by) "
+                       "VALUES (?, ?, ?, 1, ?, ?)",
+                       (seat, boss, name, class_id, leader_id))
             return {"rescued": name, "recruit_class_id": class_id}
-        db.execute("UPDATE camp_recruits SET present = 1 WHERE seat = ?", (row["seat"],))
+        db.execute("UPDATE camp_recruits SET present = 1, rescued_by = ? WHERE seat = ?", (leader_id, row["seat"]))
         return {"rescued": row["name"], "recruit_class_id": row["class_id"]}
     if plan["recruits"]:
         lost = plan["recruits"][-1]

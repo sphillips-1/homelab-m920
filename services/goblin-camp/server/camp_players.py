@@ -10,6 +10,10 @@ from uuid import uuid4
 from . import camp_classes, dungeon
 
 CONTENT = Path(__file__).resolve().parents[3] / "shared" / "content"
+KING_SEAT = 3
+CHALLENGERS = (1, 2)
+KING_ADJUSTMENTS = {"king-less": -1, "king-more": 1}
+
 PREFIXES = ("Ash", "Bram", "El", "Fen", "Iri", "Pip", "Rowan", "Tarn")
 SUFFIXES = ("briar", "brook", "fern", "flint", "mere", "song", "vale", "wick")
 PERSONALITIES = ("Brave", "Cowardly", "Curious", "Lazy", "Cheerful", "Grumpy", "Reckless", "Stoic")
@@ -83,7 +87,8 @@ class CampPlayers:
                     boss_id TEXT NOT NULL UNIQUE,
                     name TEXT NOT NULL,
                     present INTEGER NOT NULL CHECK (present IN (0, 1)),
-                    class_id INTEGER
+                    class_id INTEGER,
+                    rescued_by TEXT
                 )
             """)
             existing = {row["seat"] for row in db.execute("SELECT seat FROM camp_players")}
@@ -95,7 +100,7 @@ class CampPlayers:
 
         with self.database.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            self.assign_existing_recruit_classes(db)
+            self.migrate_recruits(db)
             players = {row["seat"]: json.loads(row["state"])
                        for row in db.execute("SELECT seat, state FROM camp_players")}
             reserved = {player["name"].casefold() for player in players.values()}
@@ -120,10 +125,21 @@ class CampPlayers:
                     """, (player["name"], player["id"]))
                 seen.add(player["name"].casefold())
 
-    def assign_existing_recruit_classes(self, db):
+    def migrate_recruits(self, db):
         columns = {column["name"] for column in db.execute("PRAGMA table_info(camp_recruits)")}
         if "class_id" not in columns:
             db.execute("ALTER TABLE camp_recruits ADD COLUMN class_id INTEGER")
+        if "rescued_by" not in columns:
+            db.execute("ALTER TABLE camp_recruits ADD COLUMN rescued_by TEXT")
+            db.execute("""
+                UPDATE camp_recruits SET rescued_by = (
+                    SELECT e.adventurer_id FROM expeditions e
+                    JOIN expedition_rewards r ON r.expedition_id = e.id
+                    WHERE e.destination_id = 'dungeon_' || camp_recruits.boss_id
+                      AND json_extract(r.contents, '$.rescued') IS NOT NULL
+                    ORDER BY r.serial DESC LIMIT 1
+                )
+            """)
         for row in db.execute("SELECT seat, boss_id, class_id FROM camp_recruits ORDER BY seat").fetchall():
             if row["class_id"] not in dungeon.RECRUIT_ART:
                 floor, _ = dungeon.BOSSES[f'dungeon_{row["boss_id"]}']
@@ -594,27 +610,66 @@ class CampPlayers:
             rescued_bosses = {f'dungeon_{row["boss_id"]}' for row in recruits}
             available = len(dungeon.available_recruits(db, tribe)) if browser_dungeon else 0
 
+            rows = db.execute("SELECT * FROM camp_players ORDER BY seat").fetchall()
+            states = {row["seat"]: json.loads(row["state"]) for row in rows}
+            strength = {seat: 1 + sum(r["rescued_by"] == camp_adventurer_id(seat) for r in recruits)
+                        for seat in states}
+            if browser_dungeon:
+                strength[KING_SEAT] = states[KING_SEAT].get("king_size", strength[KING_SEAT])
+
             def player_expedition(player):
                 if not browser_dungeon:
                     return legacy
                 return next((expedition for expedition in tribe
                              if expedition["id"] == player["activity"].get("id")), None)
 
+            def current_view(seat, player, label, defeated):
+                view = self.view(seat, player, player_expedition(player), now, label, browser_dungeon,
+                                 defeated, tribe, available, controller=seat == controller_seat)
+                if not browser_dungeon:
+                    return view
+                king = strength[KING_SEAT]
+                if seat == KING_SEAT:
+                    view["class_name"] = "Goblin King · Admin"
+                    view["options"] = []
+                    if view["kind"] != "expedition":
+                        view["lines"] = [f"King's tribe: {king}"]
+                        if controller_seat == KING_SEAT:
+                            view["options"] = [(key, f"{delta:+d} goblin")
+                                               for key, delta in KING_ADJUSTMENTS.items()
+                                               if 1 <= king + delta <= 1 + len(dungeon.BOSSES)]
+                elif seat in CHALLENGERS and view["kind"] == "camp" and now is not None:
+                    options = view["options"]
+                    index = int(bool(options) and options[0][1] == "Expedition")
+                    options.insert(index, ("challenge", "Challenge King"))
+                    view["lines"].append(f"Your tribe: {strength[seat]} · King: {king}")
+                return view
+
             players = []
-            for row in db.execute("SELECT * FROM camp_players ORDER BY seat").fetchall():
-                seat = row["seat"]
-                player = json.loads(row["state"])
+            for seat, player in states.items():
                 original = json.dumps(player)
                 self.migrate_player(db, player)
                 label = self.settle(db, player, now, browser_dungeon)
+                if browser_dungeon and seat == KING_SEAT and player["activity"]["kind"] != "expedition":
+                    player["activity"] = {"kind": "camp"}
                 active = player_expedition(player)
                 defeated = rescued_bosses
                 if not browser_dungeon and active and active["destination_id"] in dungeon.BOSSES:
                     defeated = dungeon.player_defeats(db, player["id"], player["boss_reset_serial"])
-                view = self.view(seat, player, active, now, label, browser_dungeon, defeated, tribe, available, controller=seat == controller_seat)
-                if (command and command.seat == seat and command.revision == player["revision"]
-                        and json.dumps(player) == original and command.action in dict(view["options"])):
-                    self.perform(db, seat, player, command.action, now, browser_dungeon)
+                view = current_view(seat, player, label, defeated)
+                action = command.action if command and command.seat == seat else None
+                if (controller_seat in (None, seat) and command and command.seat == seat and command.revision == player["revision"]
+                        and json.dumps(player) == original and action in dict(view["options"])):
+                    if action in KING_ADJUSTMENTS:
+                        strength[seat] += KING_ADJUSTMENTS[action]
+                        player["king_size"] = strength[seat]
+                    elif action == "challenge":
+                        ours, king = strength[seat], strength[KING_SEAT]
+                        outcome = "Victory" if ours > king else "Defeat" if ours < king else "Draw"
+                        player["activity"] = {"kind": "result", "label": f"{outcome} against the Goblin King",
+                                              "tribe_message": f"Your tribe: {ours} · King: {king}"}
+                    else:
+                        self.perform(db, seat, player, action, now, browser_dungeon)
                     expeditions = self.adventures._active_expeditions(db, now)
                     tribe = [expedition for expedition in expeditions if expedition.get("tribe_rules")]
                     legacy = next((expedition for expedition in expeditions if not expedition.get("tribe_rules")), None)
@@ -626,10 +681,11 @@ class CampPlayers:
                     player["revision"] += 1
                     db.execute("UPDATE camp_players SET state = ? WHERE seat = ?", (json.dumps(player), seat))
                 players.append((seat, player, label, defeated))
-            views = [self.view(seat, player, player_expedition(player), now, label, browser_dungeon,
-                               defeated, tribe, available, controller=seat == controller_seat)
-                     for seat, player, label, defeated in players]
+            views = [current_view(*entry) for entry in players]
             if browser_dungeon and controller_seat is None:
+                for view in views:
+                    leader = camp_adventurer_id(view["seat"])
+                    view["rescued_count"] = sum(row["rescued_by"] == leader for row in recruits)
                 away_ids = dungeon.away_ids(tribe)
                 for row in recruits:
                     member = dungeon.recruit_member(row)

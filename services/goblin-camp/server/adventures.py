@@ -335,7 +335,7 @@ class AdventureStore:
         if phase == "complete" and not row["finished"]:
             if is_dungeon and state["boss_won"]:
                 db.execute("INSERT OR IGNORE INTO dungeon_defeats VALUES (?, ?)", (plan["dungeon_boss_id"], row["id"]))
-            tribe_result = (dungeon.settle_tribe(db, plan, state["boss_won"], self.rng)
+            tribe_result = (dungeon.settle_tribe(db, plan, state["boss_won"], self.rng, row["adventurer_id"])
                             if plan.get("tribe_rules") else {})
             self._grant_rewards(db, row["id"], plan, members, state["boss_won"], tribe_result)
         if elapsed_at != state["observed_at"]:
