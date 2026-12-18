@@ -1,4 +1,4 @@
-"""Back up the production world and reset only the four Camp save slots."""
+"""Back up the production world and reset the requested Camp slots once."""
 
 import json
 import os
@@ -10,6 +10,9 @@ from pathlib import Path
 
 database, backup_dir = map(Path, sys.argv[1:3])
 expected_world, operation = sys.argv[3:5]
+if operation not in ("reset-roster-2026-12-08", "reset-ant-cat-2026-12-18"):
+    raise SystemExit("Unknown maintenance operation")
+pair = operation == "reset-ant-cat-2026-12-18"
 os.umask(0o077)
 backup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
 backup = backup_dir / f"{operation}.sqlite3"
@@ -44,12 +47,18 @@ with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True, timeout=1
 
     boss_reset_serial = db.execute("SELECT COALESCE(MAX(serial), 0) FROM expedition_rewards").fetchone()[0]
     for seat, player in players:
+        if pair and seat not in (1, 2):
+            continue
         player.update(
             level=1, xp=0, class_id=1, attributes=[5] * 5, equipment={},
             artifacts=[], used_artifacts=[], offers=[], evolution_floors=[],
             evolution_rank=0, foundation=None, activity={"kind": "camp"},
             revision=player["revision"] + 1, boss_reset_serial=boss_reset_serial,
         )
+        if pair:
+            player["equipment"] = {"weapon": 1, "armor": 2, "accessory": 3}
+            db.execute("UPDATE camp_recruits SET present = 0, rescued_by = NULL WHERE rescued_by = ?",
+                       (player["id"],))
         db.execute("UPDATE camp_players SET state = ? WHERE seat = ?", (json.dumps(player), seat))
         db.execute("UPDATE adventurer_appearances SET class_id = 1 WHERE adventurer_id = ?", (player["id"],))
         db.execute("UPDATE expedition_rewards SET acknowledged = 1 WHERE adventurer_id = ?", (player["id"],))
@@ -57,4 +66,4 @@ with closing(sqlite3.connect(database.as_uri() + "?mode=rw", uri=True, timeout=1
         db.execute("DELETE FROM camp_discoveries WHERE seat = ?", (seat,))
         db.execute("DELETE FROM camp_controller_xp WHERE seat = ?", (seat,))
     db.execute("INSERT INTO camp_maintenance VALUES (?)", (operation,))
-print(f"Reset four goblins. Verified pre-reset backup: {backup}")
+print(f"Completed {operation}. Verified pre-reset backup: {backup}")
