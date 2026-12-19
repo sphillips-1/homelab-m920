@@ -242,9 +242,9 @@ docker exec -i authentik-worker ak shell \
 bash "${REPO_DIR}/scripts/install-torrent-boot-recovery.sh"
 bash "${REPO_DIR}/scripts/recover-torrent-stack.sh"
 deploy_monitoring
+install -d -m 0700 -o "${SUDO_UID:-0}" /srv/homelab/backups/pihole
 if [[ -s /srv/homelab/appdata/monitoring/pihole/discord-webhook.url ]]; then
-    deploy_service "pihole-monitor"
-    docker compose -f "${SERVICES_DIR}/pihole-monitor/compose.yml" restart pihole-monitor
+    docker compose -f "${SERVICES_DIR}/pihole-monitor/compose.yml" up -d --force-recreate pihole-monitor
 fi
 log "Reconciling Beszel native Authentik SSO"
 python3 "${REPO_DIR}/scripts/configure-beszel-sso.py"

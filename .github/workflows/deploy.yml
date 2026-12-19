@@ -73,3 +73,20 @@ jobs:
           FOLIO_HOLYARRS_MEDIA_PATH: ${{ vars.FOLIO_HOLYARRS_MEDIA_PATH }}
           FOLIO_REIMPORT_AUDIOBOOKS: ${{ vars.FOLIO_REIMPORT_AUDIOBOOKS || 'false' }}
         run: bash deploy/m920.sh
+      - name: Audit local DNS before enrollment
+        if: vars.PIHOLE_DNS_MODE != 'apply'
+        working-directory: /opt/homelab
+        run: python3 -B services/pihole-monitor/local_dns.py || echo "::warning::Pi-hole DNS audit failed"
+      - name: Reconcile local DNS on both Pi-holes
+        if: vars.PIHOLE_DNS_MODE == 'apply' || vars.PIHOLE_DNS_MODE == 'plan'
+        working-directory: /opt/homelab
+        env:
+          DNS_MODE: ${{ vars.PIHOLE_DNS_MODE }}
+          PIHOLE_KNOWN_HOSTS: ${{ secrets.PIHOLE_KNOWN_HOSTS }}
+          PIHOLE_PRIMARY_KEY: ${{ secrets.PIHOLE_PRIMARY_KEY }}
+          PIHOLE_SECONDARY_KEY: ${{ secrets.PIHOLE_SECONDARY_KEY }}
+          PIHOLE_PRIMARY_SUDO: ${{ secrets.PIHOLE_PRIMARY_SUDO }}
+          PIHOLE_SECONDARY_SUDO: ${{ secrets.PIHOLE_SECONDARY_SUDO }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B scripts/deploy-pihole.py "--$DNS_MODE"

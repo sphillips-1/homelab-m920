@@ -14,6 +14,8 @@ services:
       FAILURE_THRESHOLD: "3"
     volumes:
       - ./monitor.py:/app/monitor.py:ro
+      - ./local_dns.py:/app/local_dns.py:ro
+      - ../../config/pihole/dns.json:/app/dns.json:ro
       - /srv/homelab/appdata/monitoring/pihole/discord-webhook.url:/run/secrets/discord-webhook.url:ro
       - /srv/homelab/appdata/monitoring/pihole/state:/data
     read_only: true

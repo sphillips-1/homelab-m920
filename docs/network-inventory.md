@@ -6,7 +6,10 @@ Use this document as the reference for homelab LAN addresses. These are document
 | --- | --- | --- | --- |
 | Lenovo ThinkCentre M920Q | Primary homelab server; hostname `homelab` | `192.168.4.27` | SSH: `sean@192.168.4.27` |
 | Raspberry Pi Zero 2 | Pi-hole DNS server | `192.168.4.75` | DNS: TCP/UDP 53; admin: `http://192.168.4.75/admin/` |
+| Raspberry Pi 4B | Secondary Pi-hole DNS server, hostname `pihole2` | `192.168.4.44` | Wi-Fi MAC `D8:3A:DD:6A:53:25`, SSH `sean@192.168.4.44`, [admin](http://192.168.4.44/admin/) |
 | ESP32-2432S028 CYD | M920Q status display | `192.168.4.34` (DHCP lease verified by MAC 2026-11-24) | Provisioned devices accept LAN OTA on UDP 3232. |
+
+See [local DNS operations](pihole.md) and the [managed DNS inventory](../config/pihole/dns.json). Keep both resolver addresses in sync with this table.
 
 ## CYD hardware MACs
 
