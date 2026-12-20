@@ -2,6 +2,7 @@ name: readest
 
 services:
   db-config:
+    container_name: readest-db-config
     image: supabase/postgres:15.8.1.085
     profiles: [setup]
     user: root
@@ -124,6 +125,7 @@ services:
     volumes:
       - /srv/homelab/appdata/readest/minio:/data
   minio-setup:
+    container_name: readest-storage-setup
     profiles: [setup]
     image: python:3.12-alpine
     depends_on: [minio]
