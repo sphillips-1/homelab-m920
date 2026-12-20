@@ -67,8 +67,7 @@ same full-flash restore as a failed serial boot check. Keep both credentials
 in environment secrets and use a network that offers 2.4 GHz Wi-Fi.
 
 Hold BOOT for five seconds and release to join `Shelf-Ant-Setup`.
-Open `192.168.4.1` to enter the LAN Wi-Fi credentials. Ant continues
-its local progression while disconnected. Once it joins, set
+Open `192.168.4.1` to enter the LAN Wi-Fi credentials. Ant shows offline while disconnected. Once it joins, set
 `CYD_ANT_OTA_HOST` to its verified IPv4 address and run `cyd-ant`
 with transport `ota`. Ant deployments are dispatched manually.
 
@@ -80,30 +79,17 @@ Hold BOOT for five seconds and release to open `Shelf-Cat-Setup`.
 Once Cat joins Wi-Fi, set `CYD_CAT_OTA_HOST` to its verified IPv4 address
 and dispatch `cyd-cat` with transport `ota`.
 
-### Cat and Ant pet controls
+### Cat and Ant dashboards
 
-The `cyd-cat` and `cyd-ant` deployment targets both build from
-`hardware/cyd-pets`. The older `jc2432w328-cat` and `jc2432w328-ant`
-targets in local checkouts are retired for deployment. The `waveshare-cat`
-and `waveshare-ant` targets are separate firmware for Waveshare hardware.
-Both Goblin displays and the Cat and Ant CYDs use
-`hardware/esp32-monitor/src/pet_scene.h` to allocate and draw the pet sprite.
-The renderer draws a camp for Goblin, a tunnel for Ant, and a small house
-for Cat before drawing the pet. Each target supplies its own gameplay state.
-
-Cat and Ant both show an egg labeled `unknown`. The egg briefly twitches about
-every 11 seconds while the display is on. Existing saves stay intact and
-progression is paused while the pets are in their shells.
+Both targets build from `hardware/cyd-pets`. Ant shows CPU load, CPU temperature
+and memory. Cat shows media and system disk usage, running/total containers
+and unhealthy containers. Both use the shared M920Q health thresholds.
+They poll http://192.168.4.27:8091/status every five seconds and clear readings
+on failure or after 20 seconds without a change to sampled_at. The USB serial
+log reports each successful sample. Pet saves remain in NVS.
 
 Press BOOT briefly to toggle the display. Hold BOOT for five seconds and
 release to open that board's Wi-Fi setup.
-
-A future hatch update should keep the existing NVS namespaces `shelf-cat`
-and `shelf-ant` and prefer `xp-v1` when present. The previous firmware
-(`258473e0`) contains the migration from `health-v1` for older saves.
-Use the shared Cat and Ant stage and art tables in `hardware/esp32-monitor/src`
-when adding hatched forms.
-
 ## USB device binding
 
 | Target | USB by-id basename | MAC | Flash |

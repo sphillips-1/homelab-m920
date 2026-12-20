@@ -4,23 +4,22 @@
 #include <WiFiManager.h>
 #include <TFT_eSPI.h>
 #include <Preferences.h>  // PlatformIO discovers the OTA dependency here.
-#include "BatteryMonitor.h"
+#include <ArduinoJson.h>
+#include <HTTPClient.h>
 #include "../../cyd-ota/ota.h"
-#include "../../esp32-monitor/src/pet_scene.h"
-#include "egg.h"
+#include "../../esp32-monitor/src/health.h"
 
 struct BoardProfile {
   const char *serialTitle;
   const char *setupNetwork;
-  petScene::Habitat habitat;
+  const char *page;
 };
 
 #ifdef CYD_PET_CAT
-constexpr BoardProfile board{"SHELF CAT", "Shelf-Cat-Setup", petScene::Habitat::House};
+constexpr BoardProfile board{"SHELF CAT", "Shelf-Cat-Setup", "STORAGE"};
 #else
-constexpr BoardProfile board{"SHELF ANT", "Shelf-Ant-Setup", petScene::Habitat::Tunnel};
+constexpr BoardProfile board{"SHELF ANT", "Shelf-Ant-Setup", "SYSTEM"};
 #endif
-
 constexpr uint8_t guitionBacklightChannel = 0;
 constexpr uint8_t guitionBacklightDuty = 102; // 40% of the 8-bit PWM range.
 bool guitionBacklightPwm = false;
@@ -31,62 +30,97 @@ void setGuitionBacklight(bool on) {
 }
 
 TFT_eSPI tft;
-TFT_eSprite pet(&tft);
 WiFiManager wifi;
-cydPet::Egg egg;
-constexpr uint16_t bg = 0x0842, muted = 0x9CD3, accent = 0x4EBA;
+constexpr uint16_t bg = 0x0842, muted = 0xAD76, accent = 0x4EBA;
 uint32_t lastPoll = 0;
-bool spriteReady = false;
+Readings data;
+bool online = false;
 
-void drawEgg() {
-  if (!spriteReady) return;
-  const int x = 80 + egg.drawOffset(millis());
-  petScene::draw(pet, (tft.width() - petScene::width) / 2, 61, board.habitat, [x](TFT_eSprite &frame) {
-    frame.fillEllipse(80, 90, 31, 5, 0x18C3);
-    frame.fillEllipse(x, 56, 26, 32, 0x8BAC);
-    frame.fillEllipse(x, 55, 23, 30, 0xF6D6);
-    frame.fillEllipse(x, 44, 19, 22, 0xF6D6);
-    frame.fillEllipse(x - 9, 41, 5, 9, 0xFFBD);
-    frame.fillCircle(x + 11, 61, 3, 0xC58F);
-    frame.fillCircle(x + 4, 71, 2, 0xC58F);
-  });
+bool fetchStatus() {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  HTTPClient http;
+  http.setConnectTimeout(1000);
+  http.setTimeout(1500);
+  http.useHTTP10(true);
+  if (!http.begin("http://192.168.4.27:8091/status")) return false;
+  JsonDocument doc;
+  bool ok = http.GET() == HTTP_CODE_OK && !deserializeJson(doc, http.getStream());
+  http.end();
+  if (!ok) return false;
+  static uint32_t sample = 0, changed = 0;
+  uint32_t stamp = doc["sampled_at"] | 0u;
+  if (!stamp) return false;
+  if (stamp != sample) {
+    sample = stamp;
+    changed = millis();
+  }
+  if (millis() - changed >= 20000) return false;
+  data.cpu = doc["cpu"] | -1.f;
+  data.temp = doc["temp"] | -1.f;
+  data.ram = doc["ram"] | -1.f;
+  data.root = doc["disks"]["root"] | -1.f;
+  data.media = doc["disks"]["media"] | -1.f;
+  data.running = doc["containers"]["running"] | -1;
+  data.total = doc["containers"]["total"] | -1;
+  data.unhealthy = doc["containers"]["unhealthy"] | -1;
+  Serial.printf("M920 %s sample %lu CPU %.1f media %.1f\n", board.page,
+                (unsigned long)stamp, data.cpu, data.media);
+  return true;
 }
+
+void row(int y, const char *label, float value, bool temp = false) {
+  tft.setTextColor(muted, bg);
+  tft.drawString(label, 14, y + 4, 2);
+  tft.fillRect(155, y, 155, 28, bg);
+  tft.setTextColor(TFT_WHITE, bg);
+  tft.drawRightString(value < 0 ? String("--") : String(value, 1) + (temp ? " C" : "%"), 306, y, 4);
+
+  uint16_t color = value >= (temp ? 85 : 95) ? TFT_RED :
+                   value >= (temp ? 70 : 85) ? TFT_ORANGE : accent;
+  tft.fillRect(14, y + 31, 292, 5, 0x2125);
+  if (value > 0) tft.fillRect(14, y + 31, int(2.92f * min(value, 100.f)), 5, color);
+}
+
 void render() {
-  tft.fillRect(0, 0, tft.width(), tft.height(), bg);
+  Health health = assess(data, online);
+  uint16_t color = health.mood == Mood::Critical ? TFT_RED :
+      health.mood == Mood::Healthy ? accent : TFT_ORANGE;
   tft.setTextColor(accent, bg);
-  tft.drawString(egg.label(), 10, 7, 2);
-  tft.drawFastHLine(10, 30, tft.width() - 20, muted);
-  drawEgg();
-  if (!spriteReady) {
-    tft.setTextColor(accent, bg);
-    tft.drawCentreString("Egg", tft.width() / 2, 105, 2);
-  }
-  tft.setTextColor(accent, bg);
-  const int level = battery::batteryPercent();
-  const auto charge = battery::chargeState();
-  String batteryStatus = level < 0 ? "Battery unavailable" : "Battery " + String(level) + "%";
-  batteryStatus += charge == battery::ChargeState::Charging ? " / Charging" :
-      charge == battery::ChargeState::Idle ? " / Not charging" : " / Charge unknown";
-  tft.drawCentreString(batteryStatus, tft.width() / 2, 197, 1);
-  if (WiFi.status() == WL_CONNECTED) {
-    tft.drawRightString(WiFi.localIP().toString(), 309, 13, 1);
-  }
-  tft.drawCentreString("BOOT: screen  |  Hold 5s: Wi-Fi",
-                       tft.width() / 2, 217, 1);
+  tft.drawString("M920Q", 14, 8, 4);
+  tft.drawRightString(board.page, 306, 13, 2);
+#ifdef CYD_PET_CAT
+  row(46, "MEDIA DISK", data.media);
+  row(99, "SYSTEM DISK", data.root);
+  tft.fillRect(0, 150, 320, 50, bg);
+  tft.setTextColor(TFT_WHITE, bg);
+  String counts = data.running < 0 || data.total < 0 ? String("--") :
+      String(data.running) + "/" + String(data.total);
+  tft.drawString("Running  " + counts, 14, 160, 2);
+  tft.setTextColor(data.unhealthy > 0 ? TFT_RED : muted, bg);
+  tft.drawRightString("Unhealthy  " + (data.unhealthy < 0 ? String("--") :
+                      String(data.unhealthy)), 306, 160, 2);
+#else
+  row(46, "CPU LOAD", data.cpu);
+  row(99, "CPU TEMP", data.temp, true);
+  row(152, "MEMORY", data.ram);
+#endif
+  tft.fillRect(0, 204, 320, 36, 0x2125);
+  tft.setTextColor(color, 0x2125);
+  tft.drawCentreString(WiFi.status() != WL_CONNECTED ? "Wi-Fi offline" :
+                       health.reason, 160, 213, 2);
 }
-
 void setup() {
   Serial.begin(115200);
   cydOta::configureOta(true);
   Serial.printf("%s / JC2432W328\n", board.serialTitle);
-  battery::begin();
+
   pinMode(0, INPUT_PULLUP);
   pinMode(TFT_BL, OUTPUT);
   tft.init(); tft.setRotation(1);
   guitionBacklightPwm = ledcSetup(guitionBacklightChannel, 5000, 8) > 0;
   if (guitionBacklightPwm) ledcAttachPin(TFT_BL, guitionBacklightChannel);
   setGuitionBacklight(true);
-  spriteReady = petScene::begin(pet);
+  tft.fillScreen(bg);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin();
@@ -130,17 +164,18 @@ void loop() {
       }
     } else if (!portalActive) {
       screenOn = !screenOn;
-      if (screenOn) render();
+      if (screenOn) lastPoll = now - 5000;
       setGuitionBacklight(screenOn);
     }
   }
 
   if (screenOn && !wifi.getConfigPortalActive()) {
     if (portalWasActive || now - lastPoll >= 5000) {
+      if (portalWasActive) tft.fillScreen(bg);
+      online = fetchStatus();
+      if (!online) data = Readings{};
       render();
       lastPoll = now;
-    } else if (spriteReady && egg.needsRedraw(now)) {
-      drawEgg();
     }
   }
   portalWasActive = wifi.getConfigPortalActive();
