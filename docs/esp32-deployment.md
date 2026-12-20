@@ -50,15 +50,15 @@ display after the automatic reboot. OTA does not take a full flash backup
 or verify the application after reboot. Select `usb` for recovery or to
 change the partition layout.
 
-### Ant CYD
+### Vitals CYD
 
 Choose `cyd-ant` with `usb` for the first flash. The job uses
-`CYD_ANT_SERIAL_DEVICE`, checks Ant's factory MAC against the network
+`CYD_ANT_SERIAL_DEVICE`, checks Vitals's factory MAC against the network
 inventory, and provisions the dedicated `CYD_ANT_OTA_KEY` environment
 secret. Use USB `by-path` links when multiple CH340 adapters share a
 `by-id` link.
 
-For Ant or Cat, enable **provision_wifi** on a manual **usb** deployment to
+For Vitals or Storage, enable **provision_wifi** on a manual **usb** deployment to
 load `CYD_WIFI_SSID` and `CYD_WIFI_PASSWORD` from the protected Actions
 environment. The job sends them over USB after verifying the board and
 flashing the firmware. The ESP32 saves them in its Wi-Fi settings and the
@@ -66,23 +66,23 @@ job reports its assigned IPv4 address. A failed Wi-Fi join triggers the
 same full-flash restore as a failed serial boot check. Keep both credentials
 in environment secrets and use a network that offers 2.4 GHz Wi-Fi.
 
-Hold BOOT for five seconds and release to join `Shelf-Ant-Setup`.
-Open `192.168.4.1` to enter the LAN Wi-Fi credentials. Ant shows offline while disconnected. Once it joins, set
+Hold BOOT for five seconds and release to join `M920-Vitals-Setup`.
+Open `192.168.4.1` to enter the LAN Wi-Fi credentials. Vitals shows offline while disconnected. Once it joins, set
 `CYD_ANT_OTA_HOST` to its verified IPv4 address and run `cyd-ant`
-with transport `ota`. Ant deployments are dispatched manually.
+with transport `ota`. Vitals deployments are dispatched manually.
 
-### Cat CYD
+### Storage CYD
 
-Choose `cyd-cat` with `usb` for Cat's first flash. The job checks Cat's
+Choose `cyd-cat` with `usb` for Storage's first flash. The job checks Storage's
 factory MAC on `CYD_CAT_SERIAL_DEVICE` and provisions `CYD_CAT_OTA_KEY`.
-Hold BOOT for five seconds and release to open `Shelf-Cat-Setup`.
-Once Cat joins Wi-Fi, set `CYD_CAT_OTA_HOST` to its verified IPv4 address
+Hold BOOT for five seconds and release to open `M920-Storage-Setup`.
+Once Storage joins Wi-Fi, set `CYD_CAT_OTA_HOST` to its verified IPv4 address
 and dispatch `cyd-cat` with transport `ota`.
 
-### Cat and Ant dashboards
+### M920 dashboards
 
-Both displays use a 240 x 320 portrait layout. Both targets build from `hardware/cyd-pets`. Ant shows CPU load, CPU temperature
-and memory. Cat shows media and system disk usage, running/total containers
+The deployment IDs `cyd-ant` (M920 Vitals) and `cyd-cat` (M920 Storage) retain their original MAC bindings and secrets. Disk alerts show percent used, orange at 85% and red at 95%. Both displays use a 240 x 320 portrait layout. Both targets build from `hardware/cyd-pets`. Vitals shows CPU load, CPU temperature
+and memory. Storage shows media and system disk usage, running/total containers
 and unhealthy containers. Both use the shared M920Q health thresholds.
 They poll http://192.168.4.27:8091/status every five seconds and clear readings
 on failure or after 20 seconds without a change to sampled_at. The USB serial

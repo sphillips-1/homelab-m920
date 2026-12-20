@@ -13,8 +13,8 @@ Use this document as the reference for homelab LAN addresses. These are document
 | Board | Factory MAC | Verification |
 | --- | --- | --- |
 | Shelf Goblin / M920Q status CYD | `48:9d:31:c0:27:5c` | USB and M920Q LAN neighbor entry, 2026-11-24. |
-| Cat CYD | `68:09:47:85:8e:cc` | M920 USB port 8, 2026-12-20. LAN IPv4 192.168.4.51 verified by MAC on 2026-12-20. |
-| Ant CYD | `68:09:47:85:c6:d8` | M920 USB port 7, 2026-12-20. LAN IPv4 192.168.4.49 verified by MAC on 2026-12-20. OTA uses UDP 3232. |
+| M920 Storage (`m920-storage`, formerly Cat) | `68:09:47:85:8e:cc` | M920 USB port 8, 2026-12-20. LAN IPv4 192.168.4.51 verified by MAC on 2026-12-20. |
+| M920 Vitals (`m920-vitals`, formerly Ant) | `68:09:47:85:c6:d8` | M920 USB port 7, 2026-12-20. LAN IPv4 192.168.4.49 verified by MAC on 2026-12-20. OTA uses UDP 3232. |
 
 ## Kids intranet
 

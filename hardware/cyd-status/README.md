@@ -24,7 +24,7 @@ Wins earn XP, defeats deduct XP, and every five uninterrupted minutes on the
 Goblin page earns 1 XP. The CYD saves its own XP in NVS and local battles work
 offline. The Waveshare keeps its own progress.
 
-The [Cat and Ant dashboards](../../docs/esp32-deployment.md#cat-and-ant-dashboards) show M920Q metrics on separate CYDs.
+The [M920 Vitals and Storage dashboards](../../docs/esp32-deployment.md#m920-dashboards) show M920Q metrics on separate CYDs.
 
 ## Group Camp
 

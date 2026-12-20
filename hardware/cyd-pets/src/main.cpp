@@ -11,14 +11,15 @@
 
 struct BoardProfile {
   const char *serialTitle;
+  const char *hostname;
   const char *setupNetwork;
   const char *page;
 };
 
 #ifdef CYD_PET_CAT
-constexpr BoardProfile board{"SHELF CAT", "Shelf-Cat-Setup", "STORAGE"};
+constexpr BoardProfile board{"M920 Storage", "m920-storage", "M920-Storage-Setup", "STORAGE"};
 #else
-constexpr BoardProfile board{"SHELF ANT", "Shelf-Ant-Setup", "SYSTEM"};
+constexpr BoardProfile board{"M920 Vitals", "m920-vitals", "M920-Vitals-Setup", "VITALS"};
 #endif
 constexpr uint8_t guitionBacklightChannel = 0;
 constexpr uint8_t guitionBacklightDuty = 102; // 40% of the 8-bit PWM range.
@@ -86,7 +87,7 @@ void render() {
   uint16_t color = health.mood == Mood::Critical ? TFT_RED :
       health.mood == Mood::Healthy ? accent : TFT_ORANGE;
   tft.setTextColor(accent, bg);
-  tft.drawString("M920Q", 14, 8, 4);
+  tft.drawString("M920", 14, 8, 4);
   tft.drawRightString(board.page, 226, 13, 2);
   tft.drawFastHLine(14, 43, 212, 0x2125);
 #ifdef CYD_PET_CAT
@@ -107,8 +108,14 @@ void render() {
 #endif
   tft.fillRect(0, 280, 240, 40, 0x2125);
   tft.setTextColor(color, 0x2125);
-  tft.drawCentreString(WiFi.status() != WL_CONNECTED ? "Wi-Fi offline" :
-                       health.reason, 120, 292, 2);
+  String footer = health.reason;
+  if (WiFi.status() != WL_CONNECTED) footer = "Wi-Fi offline";
+  else if (footer == "Media disk filling" || footer == "Media disk nearly full")
+    footer = "Media disk " + String(data.media, 1) + "% used";
+  else if (footer == "System disk filling" || footer == "System disk nearly full")
+    footer = "System disk " + String(data.root, 1) + "% used";
+  tft.drawCentreString(footer, 120, 292, 2);
+  if (online) Serial.printf("%s footer: %s\n", board.serialTitle, footer.c_str());
 }
 void setup() {
   Serial.begin(115200);
@@ -122,6 +129,7 @@ void setup() {
   if (guitionBacklightPwm) ledcAttachPin(TFT_BL, guitionBacklightChannel);
   setGuitionBacklight(true);
   tft.fillScreen(bg);
+  WiFi.setHostname(board.hostname);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin();
