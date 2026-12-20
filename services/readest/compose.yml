@@ -3,7 +3,7 @@ name: readest
 services:
   db-config:
     image: supabase/postgres:15.8.1.085
-    container_name: readest-db-config
+    profiles: [setup]
     user: root
     entrypoint: [sh, -c]
     command: ["cp -an /etc/postgresql-custom/. /config/ && chown -R postgres:postgres /config"]
@@ -13,9 +13,6 @@ services:
     container_name: readest-db
     image: supabase/postgres:15.8.1.085
     restart: unless-stopped
-    depends_on:
-      db-config:
-        condition: service_completed_successfully
     healthcheck:
       test: [CMD-SHELL, "pg_isready -U supabase_admin -d postgres"]
       interval: 5s
@@ -127,7 +124,7 @@ services:
     volumes:
       - /srv/homelab/appdata/readest/minio:/data
   minio-setup:
-    container_name: readest-storage-setup
+    profiles: [setup]
     image: python:3.12-alpine
     depends_on: [minio]
     command: [python, /app/setup-storage.py]

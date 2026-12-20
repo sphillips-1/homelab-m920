@@ -9,7 +9,8 @@ containers=(
     happy-coder
     bambustudio
     audiobook-importer
-    cyd-download
+    readest-db-config
+    readest-storage-setup
 )
 
 if [[ $EUID -ne 0 && ${1:-} != --verify ]]; then
@@ -21,16 +22,27 @@ if [[ ${1:-} != --verify ]]; then
     existing=$(docker container ls -a --format '{{.Names}}')
     for container in "${containers[@]}"; do
         if grep -Fxq -- "$container" <<< "$existing"; then
-            docker update --restart=no "$container"
-            docker stop --time 60 "$container"
+            # Never force a running container down or delete its volumes.
+            docker container rm "$container"
         fi
     done
+    # Keep the existing stop-only policy for the unrelated CYD helper.
+    if grep -Fxq cyd-download <<< "$existing"; then
+        docker update --restart=no cyd-download
+        docker stop --time 60 cyd-download
+    fi
 fi
 
-running=$(docker container ls --format '{{.Names}}')
+remaining=$(docker container ls -a --format '{{.Names}}')
 for container in "${containers[@]}"; do
-    if grep -Fxq -- "$container" <<< "$running"; then
-        echo "Retired container is still running: $container" >&2
+    if grep -Fxq -- "$container" <<< "$remaining"; then
+        echo "Retired container still exists: $container" >&2
         exit 1
     fi
 done
+
+running=$(docker container ls --format '{{.Names}}')
+if grep -Fxq cyd-download <<< "$running"; then
+    echo "Retired container is still running: cyd-download" >&2
+    exit 1
+fi

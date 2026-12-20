@@ -5,6 +5,16 @@ The Authentik library has a **Readest** tile restricted to `readest-users`.
 Import a downloaded ebook into Readest to try its reader. It does not mount,
 modify, or automatically browse the canonical Calibre library.
 
+## Setup jobs
+
+Deploy runs the Compose setup profile jobs individually with `run --rm`.
+Before database startup, `db-config` seeds missing files in
+`/srv/homelab/appdata/readest/postgres-config`. After RustFS starts,
+`minio-setup` runs `setup-storage.py` to ensure the private bucket exists.
+Both steps must succeed. A plain Compose up skips them, so use Deploy for
+first installs and restores. Keep the persistent data and private environment
+settings backed up separately from Git.
+
 ## Architecture
 
 Cloudflare Tunnel routes the hostname through Authentik's embedded proxy to

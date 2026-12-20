@@ -6,10 +6,8 @@ the [storage guide](../docs/storage.md). Use [GitHub Actions](../docs/container-
 for production deployment and the [runbook](../docs/deployment-runbook.md) for
 first-install and restore prerequisites.
 
-- [ai-investigator](ai-investigator/README.md)
 - [audiobookshelf](audiobookshelf/README.md)
 - [authentik](authentik/README.md)
-- [bambustudio](bambustudio/README.md)
 - [calibre-web](calibre-web/README.md)
 - [cloudflared](cloudflared/README.md)
 - [holyarrs](holyarrs/README.md)
@@ -18,7 +16,6 @@ first-install and restore prerequisites.
 - [jellyfin](jellyfin/README.md)
 - [kids](kids/README.md)
 - [lan-proxy](lan-proxy/README.md)
-- [local-ai](local-ai/README.md)
 - [monitoring](monitoring/README.md)
 - [pihole-monitor](pihole-monitor/README.md)
 - [qbittorrent-m920](qbittorrent-m920/README.md)
@@ -26,10 +23,10 @@ first-install and restore prerequisites.
 
 ## Retired M920 services
 
-The Deploy workflow stops Ollama, Open WebUI, AI Investigator and its
-Alertmanager, Happy Coder, Bambu Studio, the audiobook importer, and the CYD
-Audiobookshelf download helper. Docker restart is disabled for those containers.
-Their stopped containers, persistent data and media are retained.
+Deploy removes the stopped containers for Ollama, Open WebUI, AI Investigator
+and its Alertmanager, Happy Coder, Bambu Studio and the audiobook importer.
+It preserves volumes, appdata and media. The CYD Audiobookshelf download
+helper remains subject to its stop-only policy.
 
 The browser AI and Bambu Studio hostnames and the old torrent import URLs
 return HTTP 410. Audiobook import and Discord metadata approval are retired.

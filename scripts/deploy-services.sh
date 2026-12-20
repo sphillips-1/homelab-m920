@@ -175,7 +175,9 @@ deploy_service "calibre-web"
 deploy_service "jackett"
 log "Preparing Readest persistent state"
 python3 "${REPO_DIR}/scripts/setup-readest.py"
+docker compose -f "${SERVICES_DIR}/readest/compose.yml" run --rm --no-deps -T db-config
 deploy_service "readest"
+docker compose -f "${SERVICES_DIR}/readest/compose.yml" run --rm --no-deps -T minio-setup
 docker compose -f "${SERVICES_DIR}/readest/compose.yml" up -d --wait db
 docker exec readest-db sh /docker-entrypoint-initdb.d/zz-readest-migrations.sh
 docker compose -f "${SERVICES_DIR}/readest/compose.yml" restart gateway
@@ -259,7 +261,7 @@ docker exec -i authentik-worker ak shell \
 
 deploy_cloudflared
 
-log "Stopping retired services"
+log "Removing retired containers"
 bash "${REPO_DIR}/scripts/retire-services.sh"
 
 log "Service deployment complete"
