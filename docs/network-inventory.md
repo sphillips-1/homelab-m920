@@ -37,7 +37,7 @@ Addresses recovered on 2026-10-11 from the previous chat **Check Pi-hole health*
 
 These are historically verified addresses, not a fresh live check on 2026-10-11. Eero DHCP reservations have not been verified. Check or create reservations before depending on these addresses for permanent monitoring.
 
-Pi-hole SSH authentication was unsuccessful during the health check; no working SSH username or credentials are documented here.
+On 2026-12-19, SSH password authentication and sudo succeeded for `admin@192.168.4.75`. The workstation SSH key was not accepted.
 
 ## DNS outage monitoring
 

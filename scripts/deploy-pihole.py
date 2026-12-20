@@ -15,6 +15,7 @@ import monitor
 
 BACKUPS = Path("/srv/homelab/backups/pihole")
 ROLES = ("secondary", "primary")
+SSH_USERS = {"primary": "admin", "secondary": "sean"}
 
 
 def merge(config, current):
@@ -53,7 +54,7 @@ def remote(role, ip, request):
         known.write_text(os.environ["PIHOLE_KNOWN_HOSTS"].strip() + "\n")
         args = ["ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes", "-oIdentitiesOnly=yes",
                 "-oStrictHostKeyChecking=yes", "-oGlobalKnownHostsFile=/dev/null",
-                f"-oUserKnownHostsFile={known}", "-oConnectTimeout=8", "-i", str(key), f"sean@{ip}"]
+                f"-oUserKnownHostsFile={known}", "-oConnectTimeout=8", "-i", str(key), f"{SSH_USERS[role]}@{ip}"]
         helper = (ROOT / "scripts/pihole-settings.py").read_text()
         # Separate sudo's input from the JSON even if the account has a cached ticket.
         command = ("IFS= read -r pw && printf '%s\\n' \"$pw\" | sudo -S -p '' -v && "
