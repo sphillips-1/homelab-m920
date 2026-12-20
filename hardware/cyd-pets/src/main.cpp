@@ -63,7 +63,7 @@ bool fetchStatus() {
   data.running = doc["containers"]["running"] | -1;
   data.total = doc["containers"]["total"] | -1;
   data.unhealthy = doc["containers"]["unhealthy"] | -1;
-  Serial.printf("M920 %s sample %lu CPU %.1f media %.1f\n", board.page,
+  Serial.printf("M920 %s portrait sample %lu CPU %.1f media %.1f\n", board.page,
                 (unsigned long)stamp, data.cpu, data.media);
   return true;
 }
@@ -71,14 +71,14 @@ bool fetchStatus() {
 void row(int y, const char *label, float value, bool temp = false) {
   tft.setTextColor(muted, bg);
   tft.drawString(label, 14, y + 4, 2);
-  tft.fillRect(155, y, 155, 28, bg);
+  tft.fillRect(120, y, 110, 28, bg);
   tft.setTextColor(TFT_WHITE, bg);
-  tft.drawRightString(value < 0 ? String("--") : String(value, 1) + (temp ? " C" : "%"), 306, y, 4);
+  tft.drawRightString(value < 0 ? String("--") : String(value, 1) + (temp ? " C" : "%"), 226, y, 4);
 
   uint16_t color = value >= (temp ? 85 : 95) ? TFT_RED :
                    value >= (temp ? 70 : 85) ? TFT_ORANGE : accent;
-  tft.fillRect(14, y + 31, 292, 5, 0x2125);
-  if (value > 0) tft.fillRect(14, y + 31, int(2.92f * min(value, 100.f)), 5, color);
+  tft.fillRect(14, y + 31, 212, 7, 0x2125);
+  if (value > 0) tft.fillRect(14, y + 31, int(2.12f * min(value, 100.f)), 7, color);
 }
 
 void render() {
@@ -87,27 +87,28 @@ void render() {
       health.mood == Mood::Healthy ? accent : TFT_ORANGE;
   tft.setTextColor(accent, bg);
   tft.drawString("M920Q", 14, 8, 4);
-  tft.drawRightString(board.page, 306, 13, 2);
+  tft.drawRightString(board.page, 226, 13, 2);
+  tft.drawFastHLine(14, 43, 212, 0x2125);
 #ifdef CYD_PET_CAT
-  row(46, "MEDIA DISK", data.media);
-  row(99, "SYSTEM DISK", data.root);
-  tft.fillRect(0, 150, 320, 50, bg);
+  row(60, "MEDIA DISK", data.media);
+  row(133, "SYSTEM DISK", data.root);
+  tft.fillRect(0, 193, 240, 86, bg);
   tft.setTextColor(TFT_WHITE, bg);
   String counts = data.running < 0 || data.total < 0 ? String("--") :
       String(data.running) + "/" + String(data.total);
-  tft.drawString("Running  " + counts, 14, 160, 2);
+  tft.drawString("Running  " + counts, 14, 203, 2);
   tft.setTextColor(data.unhealthy > 0 ? TFT_RED : muted, bg);
-  tft.drawRightString("Unhealthy  " + (data.unhealthy < 0 ? String("--") :
-                      String(data.unhealthy)), 306, 160, 2);
+  tft.drawString("Unhealthy  " + (data.unhealthy < 0 ? String("--") :
+                      String(data.unhealthy)), 14, 232, 2);
 #else
-  row(46, "CPU LOAD", data.cpu);
-  row(99, "CPU TEMP", data.temp, true);
-  row(152, "MEMORY", data.ram);
+  row(60, "CPU LOAD", data.cpu);
+  row(133, "CPU TEMP", data.temp, true);
+  row(206, "MEMORY", data.ram);
 #endif
-  tft.fillRect(0, 204, 320, 36, 0x2125);
+  tft.fillRect(0, 280, 240, 40, 0x2125);
   tft.setTextColor(color, 0x2125);
   tft.drawCentreString(WiFi.status() != WL_CONNECTED ? "Wi-Fi offline" :
-                       health.reason, 160, 213, 2);
+                       health.reason, 120, 292, 2);
 }
 void setup() {
   Serial.begin(115200);
@@ -116,7 +117,7 @@ void setup() {
 
   pinMode(0, INPUT_PULLUP);
   pinMode(TFT_BL, OUTPUT);
-  tft.init(); tft.setRotation(1);
+  tft.init(); tft.setRotation(0);
   guitionBacklightPwm = ledcSetup(guitionBacklightChannel, 5000, 8) > 0;
   if (guitionBacklightPwm) ledcAttachPin(TFT_BL, guitionBacklightChannel);
   setGuitionBacklight(true);
@@ -160,7 +161,7 @@ void loop() {
         tft.fillScreen(bg);
         tft.setTextColor(TFT_WHITE, bg);
         tft.drawString(String("Join ") + board.setupNetwork, 10, 65, 2);
-        tft.drawString("Open 192.168.4.1 to set up Wi-Fi", 10, 95, 2);
+        tft.drawString("Open 192.168.4.1", 10, 95, 2);
       }
     } else if (!portalActive) {
       screenOn = !screenOn;

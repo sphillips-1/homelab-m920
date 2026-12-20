@@ -81,7 +81,7 @@ and dispatch `cyd-cat` with transport `ota`.
 
 ### Cat and Ant dashboards
 
-Both targets build from `hardware/cyd-pets`. Ant shows CPU load, CPU temperature
+Both displays use a 240 x 320 portrait layout. Both targets build from `hardware/cyd-pets`. Ant shows CPU load, CPU temperature
 and memory. Cat shows media and system disk usage, running/total containers
 and unhealthy containers. Both use the shared M920Q health thresholds.
 They poll http://192.168.4.27:8091/status every five seconds and clear readings
