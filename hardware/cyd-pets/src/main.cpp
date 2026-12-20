@@ -63,7 +63,7 @@ bool fetchStatus() {
   data.running = doc["containers"]["running"] | -1;
   data.total = doc["containers"]["total"] | -1;
   data.unhealthy = doc["containers"]["unhealthy"] | -1;
-  Serial.printf("M920 %s portrait sample %lu CPU %.1f media %.1f\n", board.page,
+  Serial.printf("M920 %s portrait-r2 sample %lu CPU %.1f media %.1f\n", board.page,
                 (unsigned long)stamp, data.cpu, data.media);
   return true;
 }
@@ -117,7 +117,7 @@ void setup() {
 
   pinMode(0, INPUT_PULLUP);
   pinMode(TFT_BL, OUTPUT);
-  tft.init(); tft.setRotation(0);
+  tft.init(); tft.setRotation(2);  // Inverted portrait for the rack mounting.
   guitionBacklightPwm = ledcSetup(guitionBacklightChannel, 5000, 8) > 0;
   if (guitionBacklightPwm) ledcAttachPin(TFT_BL, guitionBacklightChannel);
   setGuitionBacklight(true);
