@@ -1,0 +1,11 @@
+{
+  "secondary": "192.168.4.44",
+  "primary": "192.168.4.75",
+  "hosts": {
+    "holyarrs.shelfgoblin.dev": "192.168.4.27",
+    "jellyfin.home.arpa": "192.168.4.27",
+    "kids.home.arpa": "192.168.4.27"
+  },
+  "aliases": {},
+  "retired": []
+}

@@ -58,6 +58,17 @@ def step(state, healthy, send=notify):
     return state
 
 
+def drift_step(state, problems, send=notify):
+    previous = state.get('dns_drift', [])
+    if problems == previous:
+        return
+    if problems:
+        send('Pi-hole DNS drift from Git\n' + '\n'.join(problems)[:1800])
+    else:
+        send('Both Pi-holes match the managed DNS records again.')
+    state['dns_drift'] = problems
+
+
 def save_state(state):
     DATA.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=DATA, prefix='.state-')
@@ -73,10 +84,15 @@ def save_state(state):
 
 
 def main():
+    import local_dns
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--deployment-failed', action='store_true')
     parser.add_argument('--test-notifications', action='store_true')
     args = parser.parse_args()
+    if args.deployment_failed:
+        notify('Pi-hole DNS deployment failed. Check rollback status in GitHub Actions.')
+        return
     if args.check:
         healthy = dns_healthy()
         print('DNS check: ' + ('healthy' if healthy else 'failed'), flush=True)
@@ -91,13 +107,18 @@ def main():
     WEBHOOK.read_text()  # Fail immediately if the credential is missing.
     state_path = DATA / 'state.json'
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
+    # Allow the same release's DNS reconciliation to finish before alerting.
+    next_audit = time.monotonic() + 300
     while True:
         started = time.monotonic()
         healthy = dns_healthy()
         try:
             step(state, healthy)
+            if started >= next_audit:
+                drift_step(state, local_dns.audit(local_dns.load()))
+                next_audit = started + 300
         except Exception as error:
-            print(f'Notification failed ({type(error).__name__}); retrying next check.', flush=True)
+            print(f'Monitor check or notification failed ({type(error).__name__}); retrying next check.', flush=True)
         state['last_check'] = time.time()
         state['dns_healthy'] = healthy
         save_state(state)

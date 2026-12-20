@@ -4,6 +4,8 @@ The M920Q queries Pi-hole (`192.168.4.75`) for `example.com` every 60 seconds. T
 
 The container uses public resolvers `1.1.1.1` and `9.9.9.9` for Discord, independently of the explicit Pi-hole query. No host DNS settings change. This checks DNS resolution availability, not whether filtering is enabled or whether every upstream lookup works; cached answers may still succeed during an upstream outage.
 
+Every five minutes the monitor also checks both Pi-holes against the [managed DNS inventory](../../config/pihole/dns.json). It checks local IPv4 answers, unwanted AAAA and HTTPS records and public resolution. Discord receives a message when the set of problems changes or clears. The first check waits five minutes after startup to allow the release to finish. See [DNS operations](../../docs/pihole.md).
+
 ## Storage and credentials
 
 - Source: `/opt/homelab/services/pihole-monitor`.
@@ -17,7 +19,7 @@ Outage state survives container restarts. Failed notifications retry on the next
 
 ## Deployment and operations
 
-Enter or rotate the webhook from Windows with `scripts/configure-pihole-discord.ps1`. Deploy through [GitHub Actions](../../docs/container-deployment.md). For rotation, the helper atomically replaces a file that is bind-mounted directly. The current pipeline restarts the monitor, so verify that the running monitor reads the new credential. If it retains the old credential, the pipeline needs a recreate step before rotation can be verified.
+Enter or rotate the webhook from Windows with `scripts/configure-pihole-discord.ps1`. Deploy through [GitHub Actions](../../docs/container-deployment.md). The release recreates the container to refresh file mounts after webhook or inventory changes.
 
 ```bash
 docker logs --tail 20 pihole-monitor
