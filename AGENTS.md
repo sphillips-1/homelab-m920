@@ -22,6 +22,8 @@ Never commit application databases, media, generated metadata, credentials, or o
 
 ## Change expectations
 
+- Deploy only through GitHub Actions. Do not deploy directly over SSH.
+
 - Prefer idempotent scripts.
 - Make scripts safe to run more than once where practical.
 - Document architectural changes.

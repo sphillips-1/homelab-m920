@@ -1,5 +1,9 @@
 # Happy Coder on the M920
 
+> **Retired on M920.** The procedures below describe the previous installation.
+> Exclude this service from deployment and recovery. Retained appdata may
+> still be needed for historical records.
+
 The Deploy Happy Coder GitHub Actions workflow builds and starts an isolated
 container with the Happy CLI and Codex. It publishes no ports and uses Happy's
 hosted relay. Its home directory and workspace live under

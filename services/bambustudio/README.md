@@ -1,5 +1,9 @@
 # Bambu Studio browser trial
 
+> **Retired on M920.** The procedures below describe the previous installation.
+> Exclude this service from deployment and recovery. Retained appdata may
+> still be needed for historical records.
+
 The normal deployment pipeline manages the Terraform DNS record, deploys the
 container, reconciles Authentik, and checks service health and access policies.
 It retains the canonical checkout's clean-tree guard.

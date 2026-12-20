@@ -40,16 +40,18 @@ replacing a fork container, the deployment archives its configuration under
 - **Video qBittorrent** uses `/data/downloads/complete` as its default save
   path and `/data/downloads/incomplete` for unfinished torrents. Set a
   permanent Web UI password after the temporary-password login. Keep Web UI
-  authentication enabled and disable automatic router port mapping. Set
-  seeding limits to suit the content and tracker. The Compose project
+  authentication enabled and disable automatic router port mapping. For the video client,
+  set the ratio and seeding time limits to zero and select Stop on completion.
+  Uploads can occur during downloads. Leave the other clients unchanged.
+  The Compose project
   publishes no BitTorrent peer port.
 - **HolyArrs** uses movie and TV folders `/data/media/movies` and
   `/data/media/tv`. Connect qBittorrent at
   `http://qbittorrent-video:8088` with the configured credentials and set
   its watched category to `holyarrs`. Use `/data/downloads/complete` as an
   extra import folder. Both containers see the same paths, so remote path
-  mapping is unnecessary. Enable completed-download imports and keep
-  torrents available for seeding. Use the Jellyfin integration to refresh
+  mapping is unnecessary. Enable completed-download imports and retain
+  completed files for import after seeding stops. Use the Jellyfin integration to refresh
   the libraries after imports, with Jellyfin reachable at
   `http://jellyfin:8096` and a private Jellyfin API key.
 - **Jellyfin** can include `/media/video-movies` and `/media/video-tv` in

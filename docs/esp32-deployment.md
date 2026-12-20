@@ -12,10 +12,10 @@ Firmware and deployment changes pushed to main deploy the Waveshare by
 default. Pushes that change the CYD status project without changing the
 monitor project deploy the CYD. To deploy manually, open the **ESP32 firmware** workflow
 in GitHub Actions, select **Run workflow** on **main**, and choose
-`waveshare-s3-touch-169` or `cyd`. The transport defaults to `auto`, which
-selects OTA for a CYD with `CYD_OTA_HOST` configured and USB otherwise.
-Pull requests and pushes to other branches
-build and package both targets. Deployment uses the existing `infrastructure`
+`waveshare-s3-touch-169`, `cyd` (original display), `cyd-ant` (M920 Vitals)
+or `cyd-cat` (M920 Storage). With `auto`, each CYD uses OTA when its own
+host variable is set and USB otherwise. Check the [MAC and lease](network-inventory.md)
+before choosing a target. Pull requests build and package firmware. Deployment uses the existing `infrastructure`
 environment and approval policy. Deployments run one at a time and reject
 builds that predate a newer firmware change on main.
 

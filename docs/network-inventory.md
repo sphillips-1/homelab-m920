@@ -5,7 +5,8 @@ Use this document as the reference for homelab LAN addresses. These are document
 | Device | Role | LAN IPv4 | Access |
 | --- | --- | --- | --- |
 | Lenovo ThinkCentre M920Q | Primary homelab server; hostname `homelab` | `192.168.4.27` | SSH: `sean@192.168.4.27` |
-| Raspberry Pi Zero 2 | Pi-hole DNS server | `192.168.4.75` | DNS: TCP/UDP 53; admin: `http://192.168.4.75/admin/` |
+| Pi-hole 2 | Secondary DNS | `192.168.4.44` | TCP/UDP 53, [admin](http://192.168.4.44/admin/), SSH user `sean` |
+| Raspberry Pi Zero 2 W | Pi-hole 1, SSH user `admin` | `192.168.4.75` | DNS: TCP/UDP 53; admin: `http://192.168.4.75/admin/` |
 | ESP32-2432S028 CYD | M920Q status display | `192.168.4.34` (DHCP lease verified by MAC 2026-11-24) | Provisioned devices accept LAN OTA on UDP 3232. |
 | Rowanvale | Waveshare King 1.46 Codex display | `192.168.4.21` | MAC `80:45:6b:33:89:94`, UDP 42146 usage, UDP 3232 ArduinoOTA |
 
@@ -33,9 +34,12 @@ Addresses recovered on 2026-10-11 from the previous chat **Check Pi-hole health*
 - Pi-hole: queries from the laptop and M920Q to `192.168.4.75` succeeded. UDP and TCP DNS worked, blocking was confirmed, and the admin page returned HTTP 200.
 - `192.168.4.37` is an outdated M920Q address, not the current reference.
 
-These are historically verified addresses, not a fresh live check on 2026-10-11. Eero DHCP reservations have not been verified. Check or create reservations before depending on these addresses for permanent monitoring.
-
-Pi-hole SSH authentication was unsuccessful during the health check; no working SSH username or credentials are documented here.
+Both Pi-holes passed DNS and local record checks. SSH and sudo were verified
+on both hosts. Keep local records synchronized and test each resolver directly.
+The intended Eero DNS pair is `192.168.4.75` and `192.168.4.44`. Confirm DHCP
+reservations and DNS settings in Eero before assuming clients use both.
+[PR #31](https://github.com/sphillips-1/homelab-m920/pull/31) tracks automation.
+Dedicated deployment keys and Actions credentials were pending at handoff.
 
 ## DNS outage monitoring
 
@@ -45,4 +49,5 @@ Pi-hole SSH authentication was unsuccessful during the health check; no working 
 - Check interval: one minute.
 - Discord webhook: configured privately on M920Q; keep the URL outside Git.
 
-The planned Discord outage monitor on the M920Q should query Pi-hole explicitly at `192.168.4.75` and use an independent DNS path for notification delivery. Keep Discord webhook URLs outside Git. Monitoring was deployed on 2026-10-11; see [monitor operations](../services/pihole-monitor/README.md).
+The [M920 monitor](../services/pihole-monitor/README.md) checks Pi-hole 1 only.
+Delivery uses independent DNS. Check Pi-hole 2 separately.

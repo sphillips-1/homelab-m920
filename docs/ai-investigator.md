@@ -1,5 +1,9 @@
 # Homelab AI investigator
 
+> **Retired on M920.** The procedures below describe the previous installation.
+> Exclude this service from deployment and recovery. Retained appdata may
+> still be needed for historical records.
+
 ## Existing AI and monitoring
 
 The M920Q runs Ollama for local inference, Open WebUI for browser chat via

@@ -4,7 +4,7 @@ Booksnatch is a self-hosted acquisition tool for ebooks and audiobooks. Find tit
 
 ## Deploy production with GitHub Actions
 
-The homelab **Deploy** workflow adds the Booksnatch route through Terraform and Cloudflare, then deploys the service on the m920 runner. It creates the confidential Booksnatch OIDC provider in the existing authentik instance, registers the callback, and binds access to the `folio-users` group. The existing Google-linked homelab owner is enrolled on first deployment.
+For DNS changes, apply **Terraform** before approving **Deploy** on the M920 runner. The [release runbook](../../docs/deployment-runbook.md) covers both workflows. Deploy installs the tunnel route and runs the Folio deployment step. It creates the confidential Booksnatch OIDC provider in the existing authentik instance, registers the callback, and binds access to the `folio-users` group. The existing Google-linked homelab owner is enrolled on first deployment.
 
 Booksnatch opens at [booksnatch.shelfgoblin.dev](https://booksnatch.shelfgoblin.dev/). An authentik administrator can grant additional access through `folio-users`. All members share the Booksnatch library. The dedicated downloader is reachable only from Booksnatch's Docker network and from the m920 loopback address.
 

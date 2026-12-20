@@ -11,11 +11,9 @@ use the same proxy with a separate Host route. No public Jellyfin route is added
 
 ## Approved torrent imports
 
-The shared [Discord metadata review process](../../docs/jellyfin-media-approval.md)
-can move approved movies and TV from completed torrents into these libraries.
-It verifies staged files before source cleanup, stops seeding after approval,
-and supports adding episodes to an existing series. Jellyfin itself retains
-read-only media mounts.
+[HolyArrs](../holyarrs/README.md) can refresh Jellyfin after importing
+movies and episodes. Jellyfin reads the mounted libraries read-only.
+The previous Discord review worker is retired.
 
 ## Access and storage
 

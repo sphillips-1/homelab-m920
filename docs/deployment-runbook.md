@@ -39,6 +39,14 @@ setup and verification.
 
 ## Deploy and verify
 
+A documentation-only push to main also triggers Deploy. Check the run for
+the intended commit and the infrastructure approval before reporting a rollout.
+After cleanup, the seven [retired containers](../services/README.md) and old
+Readest setup containers should be absent. Readest setup jobs now run with
+`--rm`. The stopped `cyd-download` helper can remain. Investigate unexpected
+running services by name instead of relying on a fixed container count.
+
+
 Push reviewed changes to `main` or select **Actions → Deploy → Run workflow →
 main**. Deploy runs shared code and container checks and invokes the host
 release entry point. That entry point validates Compose, pulls images,

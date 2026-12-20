@@ -11,7 +11,7 @@ The proxy joins only `kids_ingress`, outside the Cloudflare `homelab` network.
 No public DNS, Cloudflare route, router forwarding, Tailscale service, application
 state, or new credentials are created. The encyclopedia remains internal.
 
-Pi-hole local A records on `192.168.4.75` map both names to `192.168.4.27`.
+Pi-hole local A records on both [Pi-holes](../../docs/network-inventory.md) map both names to `192.168.4.27`.
 Clients must use Pi-hole DNS; browser secure DNS can bypass local records.
 
 ## Deployment
@@ -37,7 +37,10 @@ kids and proxy environment files, update Pi-hole records, and redeploy.
 ## Verify and rollback
 
 ```bash
-dig +short @192.168.4.75 kids.home.arpa
+for dns in 192.168.4.75 192.168.4.44; do
+  dig +short @"$dns" kids.home.arpa
+  dig +short @"$dns" jellyfin.home.arpa
+done
 curl -f http://kids.home.arpa/
 curl -f http://jellyfin.home.arpa/health
 docker compose -f services/lan-proxy/compose.yml ps

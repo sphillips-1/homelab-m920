@@ -1,5 +1,9 @@
 # AI investigator pilot
 
+> **Retired on M920.** The procedures below describe the previous installation.
+> Exclude this service from deployment and recovery. Retained appdata may
+> still be needed for historical records.
+
 The pilot accepts synthetic alerts through Alertmanager, summarizes them with
 the existing Ollama instance, writes delivery state to SQLite, and publishes to
 **Phillips Collab Area → #something-is-borked**. It needs no Docker socket or remediation

@@ -11,6 +11,9 @@ Maintain LAN addresses in the [network inventory](network-inventory.md).
 | --- | --- | --- |
 | Lenovo ThinkCentre M920Q | Primary homelab server, hostname `homelab`; Debian 13, Docker, Tailscale; Intel Quick Sync used by Jellyfin | Exact CPU, installed RAM, internal disk model and capacity |
 | Raspberry Pi Zero 2 W | Pi-hole DNS server; paired with Geekworm X306 V1.5 UPS and an 18650 battery; identified as Zero 2 W in the owner's enclosure project | microSD model and capacity; installed header/heatsink details |
+| Second Raspberry Pi | Pi-hole 2, independent LAN DNS resolver | Board revision and storage |
+| Two ESP32 CYDs | M920 Vitals (formerly Ant) and M920 Storage (formerly Cat), 240 × 320 portrait dashboards | See [firmware targets](esp32-deployment.md#m920-dashboards) |
+| Waveshare King 1.46 | Rowanvale, Wi-Fi display for Codex allowances | See [reporter setup](../services/codex-remote/README.md) |
 | Raspberry Pi 4 | Owner-confirmed hardware; existing carrier design targets Model B mechanical layout | Board revision, RAM, current role, cooling hardware, and installed accessories |
 | ESP32-2432S028 dual-USB display | M920Q desk status monitor; ESP32-D0WD-V3 revision 3.1, 4 MB flash; firmware uses ST7789 panel profile | Separate battery/UPS installation |
 
@@ -44,9 +47,9 @@ device capacity. Sources: [storage layout](storage.md) and
 
 ## Mounting and fabrication
 
-The repository contains a [Lab Rax three-bay carrier prototype](../hardware/rack-carrier/README.md)
+Earlier enclosure work included a Lab Rax three-bay carrier prototype
 with Pi 4 and Zero/X306 cartridges, plus
-[Pi Zero/X306 tray designs](../hardware/pi-zero-x306-tray/README.md).
+Pi Zero/X306 tray designs.
 These are design artifacts; they do not establish that a rack, printed
 carrier, or particular printer is currently installed. The carrier guide says
 physical fit testing remains outstanding.
@@ -64,10 +67,10 @@ PCB corner, rather than copying coordinates from a rotated tray model.
 | Feature | Dimension or design requirement | Evidence |
 | --- | --- | --- |
 | Bare Pi PCB | 65 × 30; mounting rectangle 58 × 23, centres 3.5 from the corresponding board edges | [Official Zero 2 W mechanical drawing](https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-mechanical-drawing.pdf) |
-| X306 V1.5 PCB | 52 × 78 | Manufacturer DXF, extracted in [mounting research](../hardware/pi-zero-x306-tray/x306-mounting-research.md) |
+| X306 V1.5 PCB | 52 × 78 | Manufacturer DXF, extracted in mounting research |
 | X306 mounting centres | (25.5, 3.5), (48.5, 3.5), (25.5, 61.5), (48.5, 61.5) in the DXF coordinate system; rectangle 23 × 58 | Same DXF; pattern is offset toward the Pi side, not centred on the UPS outline |
 | Complete Pi/UPS/battery envelope | Approximately 53 × 80 × 25 | Prior owner measurement retained in the enclosure guides; not a precision maximum envelope |
-| Battery | One 18650 cell; exact installed cell dimensions/model unrecorded | [Owner's enclosure project](../hardware/pi-zero-x306-skadis-case/README.md); [Geekworm manual](https://wiki.geekworm.com/X306) |
+| Battery | One 18650 cell; exact installed cell dimensions/model unrecorded | Owner's enclosure project; [Geekworm manual](https://wiki.geekworm.com/X306) |
 | Underside attachment | M2.5 mounting system; manufacturer case guide uses 6+3 male/female spacers and M2.5 screws | [Manufacturer installation guide](https://wiki.geekworm.com/File:X306-C1-IMG-9759-Install-Guide.jpg) and local mounting research |
 
 Preserve the factory Pi/UPS fasteners and pogo-pin contact. Mount through the
@@ -102,7 +105,7 @@ cartridge. Confirm the installed board marking before finalizing a case.
 | Feature | Dimension or design requirement | Evidence |
 | --- | --- | --- |
 | PCB outline | 85 × 56 | [Official Pi 4 Model B mechanical drawing](https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf) |
-| Mounting pattern | Four holes on a 58 × 49 rectangle | Same drawing; also used by the [rack carrier](../hardware/rack-carrier/README.md) |
+| Mounting pattern | Four holes on a 58 × 49 rectangle | Same drawing; also used by the rack carrier |
 | Fastener basis | M2.5 clearance mounting; keep screw heads below slide surfaces if reusing the cartridge | Existing carrier design; verify length against the actual stack |
 | Existing carrier standoffs | 5 mm tall | Prototype design value, not PCB/component height |
 

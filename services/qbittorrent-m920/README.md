@@ -1,15 +1,8 @@
 # M920 qBittorrent
 
-## Move approved movies and TV to Jellyfin
-
-The **Import media** tile detects movies and `S01E01` TV episodes, searches
-Jellyfin metadata, and uses the existing Discord approvals. Approval moves
-verified video/subtitles to the movie or TV library, stops seeding, and removes
-the corresponding torrent records and verified source files. Rejection leaves
-the source untouched and links to manual review.
-See [transfer rules, storage and recovery](../../docs/jellyfin-media-approval.md).
-
-Standalone audiobook imports and approval have been retired.
+The old **Import media** and Discord approval workflow is retired.
+Use [HolyArrs](../holyarrs/README.md) for video and [Booksnatch](../folio/README.md)
+for books. Each has a separate download client.
 
 ## Dedicated torrent USB
 
@@ -51,13 +44,6 @@ must run while the application is stopped because qBittorrent writes its own
 configuration on shutdown. Recreate both application and gateway together.
 Terraform manages the new tunnel DNS CNAME; SSO mode routes it to the gateway.
 Other tunnel modes return the catch-all 404 for this hostname.
-
-The importer mounts `/srv/homelab/media/audiobooks` at `/audiobooks` so its
-staging directory and final library live on the same filesystem. It publishes
-completed books into `Books` and lets Audiobookshelf's enabled watcher detect
-them; a full scan is requested only when that watcher is disabled. Successfully
-imported download sources disappear from the selection list, while failed jobs
-remain retryable. The source downloads are preserved.
 
 Before upgrades, stop this stack and archive appdata to
 `/srv/homelab/backups/qbittorrent-m920`, then restart it. Back up payloads

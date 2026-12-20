@@ -1,5 +1,9 @@
 # Jellyfin media approvals and moves
 
+> **Retired on M920.** The procedures below describe the previous installation.
+> Exclude this service from deployment and recovery. Retained appdata may
+> still be needed for historical records.
+
 The **Import media** and **Metadata review** Authentik tiles now cover movies
 and TV as well as audiobooks. The existing Discord channel, Anna mention and
 configured approver IDs are reused. Only an explicit approval starts a transfer.

@@ -9,10 +9,16 @@ storage, and access to external accounts.
 | Item | Preserve |
 | --- | --- |
 | Release | Last verified Git SHA, enabled services, and image digests for mutable tags. The release command pulls images again. |
-| Appdata | Consistent database and file backups, including accounts, settings, qBittorrent resume state, importer queues, monitoring, and optional service state. |
+| Appdata | Consistent database and file backups, including accounts, settings, qBittorrent resume state, archived importer queues, monitoring, and optional service state. |
 | Media | Separate library and download backups as needed. Preserve the Calibre library with its `metadata.db`, the mount layout, and disk UUIDs. |
 | Secrets | Encrypted copies of protected service environment files, tunnel credential JSON, API and OIDC keys, and other private inputs for enabled services. Keep decryption access independent of the host. |
 | External configuration | Access to the GitHub `infrastructure` environment, HCP Terraform workspace and state, Cloudflare, Google OAuth, Tailscale, and the Pi-hole/router settings. |
+
+Include the [Booksnatch data directories](../services/folio/README.md)
+and protect the [Codex Remote home and workspace](../services/codex-remote/README.md)
+as private data. Restore Codex Remote through its separate Actions workflow.
+Check the last Rowanvale receipt after sign-in. Leave [retired services](../services/README.md)
+stopped even when their appdata is present.
 
 The backup helpers cover Authentik (PostgreSQL dump and files), Audiobookshelf
 and Calibre-Web (appdata and the ebook library), Jellyfin (appdata), and

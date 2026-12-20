@@ -42,27 +42,15 @@ M920Q
 
 ## Service model
 
-The local coding AI stack runs Ollama and Open WebUI on a dedicated bridge
-network for inference. Both host ports bind to loopback;
-Continue connects through SSH forwarding; the WebUI browser interface uses
-`ai.shelfgoblin.dev` through the Authentik proxy with native OIDC. Only WebUI
-joins the shared ingress network. Persistent models and UI state live
-under `/srv/homelab/appdata/local-ai`. The normal GitHub Actions deployment
-initializes models and verifies health. Combined container limits are 8 GiB RAM
-and four CPU equivalents, with swap disabled for these containers. See the
-[local AI guide](../services/local-ai/README.md) for resource tradeoffs and Continue.
+Booksnatch handles ebook and audiobook requests with a dedicated downloader.
+HolyArrs manages video through its own qBittorrent instance. The general M920
+qBittorrent service is separate. The former Discord approval worker is retired.
+See the [service index](../services/README.md) for retained data and retired routes.
 
-The media importer also hosts a persistent Discord metadata approval queue.
-It polls completed torrent downloads, gathers Audiobookshelf provider candidates,
-and accepts edition approval or rejection from explicitly allowed Discord user
-IDs. Rejections enter an Authentik-protected manual review list and receive a
-direct-link Discord reply. The worker shares the existing importer process,
-copy lock and storage checks; it adds no inbound port or callback route.
-State and private bot configuration remain in the importer's `/srv/homelab`
-appdata directory. See [metadata approvals](audiobook-metadata-approval.md). Approved video also
-uses Jellyfin metadata and a staged, verified move into the existing movie/TV
-libraries, followed by stopped seeding and source cleanup. The same worker and
-copy lock serialize audio and video jobs. See [Jellyfin moves](jellyfin-media-approval.md).
+[Codex Remote](../services/codex-remote/README.md) runs in an isolated container
+with its own Actions workflow. It reports signed-in Codex allowances to Rowanvale.
+The [Vitals and Storage displays](esp32-deployment.md#m920-dashboards) use the
+M920 status feed independently of that account.
 
 Services are kept logically separate so individual applications can be deployed, updated, or recovered without turning the host into one monolithic configuration.
 
@@ -86,8 +74,8 @@ The gateway proxies API, streaming and WebSocket traffic to `audiobookshelf:80`.
 Internal API consumers continue to use that backend directly. The prompt
 launches an installed app after a tap; it does not transfer browser credentials.
 
-Only Audiobookshelf, Calibre-Web, Beszel, and Authentik are candidates for public
-routing. SSH, Docker, databases, Tailscale, and other host services are never
+Check the [SSO tunnel template](../config/cloudflared/config.sso.yml.template)
+for application routes and explicit HTTP 410 responses. SSH, Docker, databases, Tailscale, and other host services are never
 exposed through Cloudflare. Permanent unauthenticated Internet access is not
 intended. Authentik is the single application identity and authorization
 provider: its embedded proxy protects Calibre-Web and its OIDC provider serves

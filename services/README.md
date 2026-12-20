@@ -9,6 +9,8 @@ first-install and restore prerequisites.
 - [audiobookshelf](audiobookshelf/README.md)
 - [authentik](authentik/README.md)
 - [calibre-web](calibre-web/README.md)
+- [Booksnatch](folio/README.md) (formerly Folio)
+- [Codex Remote and Rowanvale](codex-remote/README.md) (separate workflow)
 - [cloudflared](cloudflared/README.md)
 - [holyarrs](holyarrs/README.md)
 - [homepage](homepage/README.md) (planned)
@@ -30,7 +32,7 @@ helper remains subject to its stop-only policy.
 
 The browser AI and Bambu Studio hostnames and the old torrent import URLs
 return HTTP 410. Audiobook import and Discord metadata approval are retired.
-Audiobookshelf, Folio, and the main qBittorrent client continue to run.
+Audiobookshelf, Booksnatch, and the main qBittorrent client continue to run.
 The [CYD audiobook player project](../hardware/esp32-audiobook/README.md)
 was retired on December 7, 2026. Its [download helper](cyd-download/README.md)
 provided Wi-Fi browsing and downloads. Existing players can still play audio

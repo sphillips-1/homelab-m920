@@ -1,5 +1,8 @@
 # Pi-hole DNS outage monitoring
 
+The monitor covers Pi-hole 1 only. Check Pi-hole 2 separately using the
+[network inventory](../../docs/network-inventory.md).
+
 The M920Q queries Pi-hole (`192.168.4.75`) for `example.com` every 60 seconds. Three consecutive failed DNS checks produce one outage message in **Phillips Collab Area / #pihole**. The first successful check after an announced outage produces one recovery message. Successful checks and brief failures are silent. Detection normally takes about two to three minutes plus query timeouts.
 
 The container uses public resolvers `1.1.1.1` and `9.9.9.9` for Discord, independently of the explicit Pi-hole query. No host DNS settings change. This checks DNS resolution availability, not whether filtering is enabled or whether every upstream lookup works; cached answers may still succeed during an upstream outage.

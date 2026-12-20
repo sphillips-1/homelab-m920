@@ -1,5 +1,9 @@
 # Local coding AI
 
+> **Retired on M920.** The procedures below describe the previous installation.
+> Exclude this service from deployment and recovery. Retained appdata may
+> still be needed for historical records.
+
 SSO automatically continues to Authentik when the WebUI session expires. With an
 existing Authentik session, opening the site should take you straight to chat;
 there is no extra **Continue with Authentik** click. Authentication and owner-only

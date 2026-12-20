@@ -128,9 +128,8 @@ machine credentials and are not a practical per-person mobile login until the
 client can securely inject headers. Prefer Tailscale meanwhile; consider a
 browser-only hostname only after an explicit routing and threat-model review.
 
-The opt-in test hostname and client matrix are documented in
-[`audiobookshelf-access-test.md`](audiobookshelf-access-test.md). The production
-Audiobookshelf hostname remains outside Cloudflare Access during this test.
+Keep production Audiobookshelf outside Cloudflare Access. See the
+[current application SSO guide](application-sso.md) for client compatibility.
 
 ## CI and protected variables
 
