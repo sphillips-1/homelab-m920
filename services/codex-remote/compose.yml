@@ -5,6 +5,8 @@ services:
     container_name: codex-remote
     hostname: m920
     init: true
+    environment:
+      KING_HOST: 192.168.4.21
     restart: unless-stopped
     cap_drop:
       - ALL
