@@ -7,8 +7,8 @@ Use this document as the reference for homelab LAN addresses. These are document
 | Lenovo ThinkCentre M920Q | Primary homelab server; hostname `homelab` | `192.168.4.27` | SSH: `sean@192.168.4.27` |
 | Pi-hole 2 | Secondary DNS | `192.168.4.44` | TCP/UDP 53, [admin](http://192.168.4.44/admin/), SSH user `sean` |
 | Raspberry Pi Zero 2 W | Pi-hole 1, SSH user `admin` | `192.168.4.75` | DNS: TCP/UDP 53; admin: `http://192.168.4.75/admin/` |
-| ESP32-2432S028 CYD | M920Q status display | `192.168.4.34` (DHCP lease verified by MAC 2026-11-24) | Provisioned devices accept LAN OTA on UDP 3232. |
-| Rowanvale | Waveshare King 1.46 Codex display | `192.168.4.21` | MAC `80:45:6b:33:89:94`, UDP 42146 usage, UDP 3232 ArduinoOTA |
+| ESP32-2432S028 CYD | M920Q status display | DHCP (previous lease reassigned to Rowanvale) | Provisioned devices accept LAN OTA on UDP 3232. |
+| Rowanvale | Waveshare King 1.46 Codex display | DHCP (observed `192.168.4.34` on 2026-12-21) | MAC `80:45:6b:33:89:94`, UDP 42146 usage, UDP 3232 ArduinoOTA |
 
 ## CYD hardware MACs
 

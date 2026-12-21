@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSocket } from 'node:dgram';
 import { createHmac, randomBytes } from 'node:crypto';
-import { deliver, remaining } from './king.mjs';
+import { deliver, remaining, validBeacon } from './king.mjs';
 
 test('remaining percentages distinguish exhaustion from missing data', () => {
   const limit = { windowDurationMins: 300, usedPercent: 100, resetsAt: 1000 };
@@ -34,4 +34,16 @@ test('authenticated King exchange ignores invalid challenges and verifies receip
     }
   });
   await deliver('127.0.0.1', server.address().port, key, [31,73]);
+});
+
+test('King can change DHCP leases but cannot announce a different source', () => {
+  const key = randomBytes(32);
+  for (const last of [21, 34]) {
+    const body = Buffer.concat([Buffer.from('KCB1'), Buffer.from([192,168,4,last]), randomBytes(12)]);
+    const packet = Buffer.concat([body, createHmac('sha256', key).update(body).digest()]);
+    assert.ok(validBeacon(packet, '192.168.4.' + last, key));
+    assert.equal(validBeacon(packet, '192.168.4.27', key), false);
+    packet[40] ^= 1;
+    assert.equal(validBeacon(packet, '192.168.4.' + last, key), false);
+  }
 });

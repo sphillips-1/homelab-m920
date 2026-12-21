@@ -75,12 +75,32 @@ export function deliver(host, port, key, values) {
   });
 }
 
+export function validBeacon(packet, address, key) {
+  if (packet.length !== 52 || packet.toString('hex', 0, 4) !== '4b434231' ||
+      packet.subarray(4, 8).join('.') !== address) return false;
+  const tag = createHmac('sha256', key).update(packet.subarray(0, 20)).digest();
+  return timingSafeEqual(tag, packet.subarray(20));
+}
+
 async function report() {
   const hex = readFileSync('/home/node/.king-usage-key', 'utf8').trim();
   if (!/^[a-f0-9]{64}$/i.test(hex)) throw new Error('Invalid usage key');
   const key = Buffer.from(hex, 'hex');
+  const receiver = createSocket('udp4');
+  let host, lastSeen = 0, wake;
+  receiver.on('message', (packet, peer) => {
+    if (!validBeacon(packet, peer.address, key)) return;
+    host = peer.address;
+    lastSeen = Date.now();
+    wake?.();
+  });
+  receiver.bind(42146);
   let lastStatus;
   while (true) {
+    if (Date.now() - lastSeen > 60000) {
+      await new Promise(resolve => { wake = resolve; });
+      wake = undefined;
+    }
     const start = Date.now();
     let status = 'limits unavailable';
     try {
@@ -89,7 +109,7 @@ async function report() {
       const values = [remaining(limits.primary, 300, now), remaining(limits.secondary, 10080, now)];
       if (values.some(value => value >= 0)) {
         status = 'waiting for King';
-        await deliver(process.env.KING_HOST, 42146, key, values);
+        await deliver(host, 42146, key, values);
         writeFileSync('/tmp/king-last-ack', new Date().toISOString());
         status = values.includes(-1) ? 'partial acknowledgement' : 'both limits acknowledged';
       }
@@ -97,6 +117,7 @@ async function report() {
     if (status !== lastStatus || process.argv.includes('--once')) console.log('Rowanvale:', status);
     lastStatus = status;
     if (process.argv.includes('--once')) {
+      receiver.close();
       process.exitCode = status === 'both limits acknowledged' ? 0 : 1;
       return;
     }

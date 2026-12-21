@@ -51,5 +51,11 @@ jobs:
         run: |
           set -euo pipefail
           docker compose up -d --wait --wait-timeout 30
-          docker compose exec -T codex-remote codex remote-control --help
-          docker compose exec -T codex-remote codex --version
+          for attempt in {1..12}; do
+            if docker compose exec -T codex-remote codex remote-control --help &&
+               docker compose exec -T codex-remote codex --version; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
