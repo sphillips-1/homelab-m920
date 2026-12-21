@@ -15,8 +15,10 @@ from urllib.request import Request, urlopen
 
 import pygame
 
+from . import anim6_pairs
 from .camp_classes import APPEARANCES
 from .camp_players import camp_adventurer_id
+from . import anim3_solo
 from .camp_sprite_trial import CAMP_SPRITE_HEIGHT
 from .display import (
     Camp, CYD_PALETTE, DEFAULT_API_URL, Expedition, FPS, Poller, SIZE as EXPEDITION_SIZE,
@@ -50,7 +52,7 @@ SCOUT_SPOTS = (
 )
 SCOUT_ROTATION_SECONDS = 6
 IDLE_DURATION = {"cook": (4, 7), "eat": (3, 5), "rest": (5, 9)}
-SCUFFLE_DURATION = 2.2
+SCUFFLE_DURATION = anim6_pairs.DURATION
 EST = timezone(timedelta(hours=-5))
 
 
@@ -202,6 +204,10 @@ class CampGame:
         pygame.draw.circle(self.prompt_marker, "#202d35", (12, 12), 12)
         self.prompt_marker.blit(question, question.get_rect(center=(12, 12)))
         self.expedition = Expedition(self.expedition_sprite)
+        from .anim4_special import sample
+        self.expedition.special_sprite = sample
+        self.expedition.hurt_sprite = self.anim1_hurt
+        self.expedition.shot_profile = self.shot_profile
         self.expedition_canvas = pygame.Surface(EXPEDITION_SIZE)
         self.camp_canvas = pygame.Surface(SIZE)
         self.preview_canvas = pygame.Surface((136, 76))
@@ -215,6 +221,7 @@ class CampGame:
         self.scuffle = ()
         self.scuffle_started = 0.0
         self.next_scuffle = 18.0
+        self.pair_turn = -1
         self.last_frame = None
 
     def click(self, point):
@@ -282,9 +289,13 @@ class CampGame:
         surface.blit(label, label.get_rect(center=badge.center))
 
     def update_scuffle(self, seconds, players):
+        if not isinstance(players, dict):
+            players = {p.get("seat", i + 1) - 1: p for i, p in enumerate(players)}
         if self.scuffle:
-            if (seconds - self.scuffle_started >= SCUFFLE_DURATION
-                    or any(players[index]["kind"] != "camp" or index == self.selected
+            if (not 0 <= seconds - self.scuffle_started < SCUFFLE_DURATION
+                    or any(index not in players or players[index]["kind"] != "camp"
+                           or index == self.selected or self.wanderers[index].activity != "walk"
+                           or self.wanderers[index].destination.activity == "eat"
                            for index in self.scuffle)):
                 self.scuffle = ()
                 self.next_scuffle = seconds + 24
@@ -292,29 +303,17 @@ class CampGame:
         if seconds < self.next_scuffle:
             return
         eligible = [(index, goblin.position) for index, goblin in enumerate(self.wanderers)
-                    if players[index]["kind"] == "camp" and index != self.selected
+                    if index in players and players[index]["kind"] == "camp" and index != self.selected
                     and goblin.activity == "walk" and goblin.destination.activity != "eat"]
         for offset, (left, first) in enumerate(eligible):
             for right, second in eligible[offset + 1:]:
                 if 54 <= abs(first.x - second.x) <= 112 and abs(first.y - second.y) <= 38:
                     self.scuffle = (left, right) if first.x < second.x else (right, left)
                     self.scuffle_started = seconds
+                    self.pair_turn += 1
+                    self.pair_kind = anim6_pairs.KINDS[self.pair_turn % len(anim6_pairs.KINDS)]
+                    self.pair_center = (first + second) / 2
                     return
-
-    def draw_scuffle(self, surface, seconds):
-        left, right = (self.wanderers[index].position for index in self.scuffle)
-        midpoint = (left + right) / 2
-        age = seconds - self.scuffle_started
-        x, y = round(midpoint.x), round(midpoint.y) - 22
-        for index in range(5):
-            angle = age * 5 + index * 2 * pi / 5
-            center = (x + round(12 * cos(angle)), y + round(7 * sin(angle)))
-            pygame.draw.circle(surface, "#b8a788", center, 6 + index % 3)
-        if int(age * 10) % 3 != 0:
-            pygame.draw.polygon(surface, "#ffdb85",
-                                [(x, y - 18), (x + 3, y - 11), (x + 9, y - 9),
-                                 (x + 3, y - 6), (x, y), (x - 3, y - 6),
-                                 (x - 9, y - 9), (x - 3, y - 11)])
 
     def draw_idle_activity(self, surface, x, feet, wanderer):
         direction = -1 if wanderer.facing_left else 1
@@ -402,14 +401,28 @@ class CampGame:
         size = (max(1, round(height * frame.get_width() / frame.get_height())), height)
         return pygame.transform.scale(frame, size)
 
+    def anim1_hurt(self, member, seconds, progress):
+        from .anim1_hurt import embedded
+        frames = self.trial_sprites.get((member.class_id, "Right", "Hurt")) or embedded(member.class_id)
+        if frames and member.adventurer_id.startswith("camp-recruit-"):
+            frame = frames[int(progress * len(frames))]
+            return pygame.transform.scale(frame, (round(19 * frame.get_width() / frame.get_height()), 19))
+        return self.expedition_sprite(member, 1, False, seconds)
+
+    def shot_profile(self, member, seconds, phase):
+        from .anim5_projectiles import profile
+        actor = CAMP_SLOTS.get(member.adventurer_id, member.class_id)
+        return profile(self.trial_sprites, actor, seconds, phase)
+
     def expedition_sprite(self, member, facing, walking, seconds, *, attack=None):
+        from .anim2_attacks import select as anim2_select
         slot = CAMP_SLOTS.get(member.adventurer_id)
         direction = "Left" if facing == -1 else "Right"
         if slot is None:
             if not member.adventurer_id.startswith("camp-recruit-"):
                 return None
             seat = int(member.adventurer_id.rsplit("-", 1)[1])
-            frames = self.trial_sprites.get((member.class_id, direction, "Attack"))
+            frames = anim2_select(self.trial_sprites, (member.class_id, direction, "Attack"), seconds, attack)
             if attack is not None and frames:
                 frame = frames[int(attack * len(frames))]
                 return pygame.transform.scale(frame, (round(19 * frame.get_width() / frame.get_height()), 19))
@@ -418,7 +431,7 @@ class CampGame:
         else:
             key = (slot, direction, "Attack")
             appearance = APPEARANCES.get(member.class_id, member.class_id)
-            frames = self.trial_sprites.get((*key, appearance)) or self.trial_sprites.get(key)
+            frames = self.trial_sprites.get((*key, appearance)) or anim2_select(self.trial_sprites, key, seconds, attack)
             if attack is not None and frames:
                 frame = frames[int(attack * len(frames))]
             else:
@@ -467,6 +480,9 @@ class CampGame:
         self.menu_hits = []
         elapsed = max(0.0, seconds - self.last_frame) if self.last_frame is not None else 0.0
         self.last_frame = seconds
+        if not connected or not players or self.expedition_open:
+            self.scuffle = ()
+            self.next_scuffle = seconds + 18
         if not players:
             self.write(surface, "Connecting to camp", 14, 12)
             return
@@ -476,30 +492,28 @@ class CampGame:
         if self.selected is not None and (selected is None or selected["kind"] in ("training", "expedition")):
             self.selected = None
 
-        self.update_scuffle(seconds, players)
+        self.update_scuffle(seconds, players_by_slot)
         poses = []
         timers = []
         prompts = []
         for index, wanderer in enumerate(self.wanderers):
-            if players[index]["kind"] == "expedition":
+            if index not in players_by_slot or players_by_slot[index]["kind"] == "expedition":
                 continue
-            if players[index]["kind"] != "training" and index not in self.scuffle:
+            if players_by_slot[index]["kind"] != "training" and index not in self.scuffle:
                 wanderer.advance(elapsed)
             x, feet = map(round, wanderer.position)
             poses.append((feet, x, index))
         for feet, x, index in sorted(poses):
-            player = players[index]
+            player = players_by_slot[index]
             wanderer = self.wanderers[index]
             facing_left = wanderer.facing_left
             training = player["kind"] == "training"
             lift = 0
             if index in self.scuffle:
                 facing_left = index == self.scuffle[1]
-                pulse = abs(sin((seconds - self.scuffle_started) * 12))
-                gap = abs(self.wanderers[self.scuffle[0]].position.x - self.wanderers[self.scuffle[1]].position.x)
-                lunge = round((gap / 2 - 16) * pulse)
-                x += -lunge if facing_left else lunge
-                lift = round(5 * pulse)
+                x, feet, lift, action, phase = anim6_pairs.pose(
+                    self.pair_kind, seconds - self.scuffle_started, facing_left,
+                    wanderer.position, self.pair_center)
             elif not training and wanderer.activity == "walk":
                 lift = (0, 1, 2, 1)[int(wanderer.age * 10) % 4]
             sprite = camp_goblin(CAMP_HEADS[index], player["palette"], player["class_id"], facing_left)
@@ -509,6 +523,12 @@ class CampGame:
                 direction = "Left" if facing_left else "Right"
             frame = self.sprite_frame(index, direction, walking, wanderer.age if walking else seconds,
                                       player["class_id"])
+            if index in self.scuffle and action:
+                key = (index, direction, action)
+                appearance = APPEARANCES.get(player["class_id"], player["class_id"])
+                frames = self.trial_sprites.get((*key, appearance)) or self.trial_sprites.get(key)
+                if frames:
+                    frame = frames[int(phase * len(frames))]
             if frame is not None:
                 sprite = frame
                 if walking:
@@ -545,22 +565,20 @@ class CampGame:
             slot = scouts[index % len(scouts)]
             player = players_by_slot[slot]
             center, feet = SCOUT_SPOTS[index % capacity]
-            speed = seconds * 0.9 + slot
-            x = center + round(sin(speed) * 14)
-            sprite = self.recruit_sprite(slot + 1, player["palette"], player["class_id"],
-                                         sin(speed + 1.57) < 0, True, seconds)
-            position = sprite.get_rect(midbottom=(x, feet - round(abs(sin(seconds * 9 + slot)) * 2)))
+            sprite, position, activity = anim3_solo.pose(self, player, slot, center, feet, seconds)
             position.clamp_ip(surface.get_rect().inflate(-4, -4))
             x = position.centerx
             pygame.draw.ellipse(surface, "#3d4336" if not night else "#18242b",
                                 (x - 15, feet - 3, 30, 7))
             if slot == self.selected:
                 pygame.draw.ellipse(surface, "#f1ca78", (x - 20, feet - 6, 40, 12), width=2)
-            surface.blit(sprite, position)
+            if activity:
+                anim3_solo.prop(surface, x, feet, *activity)
+            surface.blit(sprite, sprite.get_rect(midbottom=position.midbottom))
             self.goblin_hits.append((position.inflate(4, 4), slot))
 
         if self.scuffle:
-            self.draw_scuffle(surface, seconds)
+            anim6_pairs.effect(surface, self.pair_kind, seconds - self.scuffle_started, self.pair_center)
         for position, caption in timers:
             self.draw_training_timer(surface, position, caption)
         for marker in prompts:

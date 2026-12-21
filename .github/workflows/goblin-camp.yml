@@ -24,6 +24,10 @@ jobs:
       - name: Stage, install, and verify the camp server
         if: github.event.head_commit.message != 'Reset Ant and Cat for LCD-2 migration (2026-12-18)'
         env:
+          CAMP_ANIM_F0445B1F_1: ${{ secrets.CAMP_ANIM_F0445B1F_1 }}
+          CAMP_ANIM_F0445B1F_2: ${{ secrets.CAMP_ANIM_F0445B1F_2 }}
+          CAMP_ANIM_F0445B1F_3: ${{ secrets.CAMP_ANIM_F0445B1F_3 }}
+          CAMP_ANIM_F0445B1F_4: ${{ secrets.CAMP_ANIM_F0445B1F_4 }}
           CAMP_TINY_RPG_ROSTER_ZIP: ${{ secrets.CAMP_TINY_RPG_ROSTER_ZIP }}
           CAMP_TINY_RPG_RECRUITS_V1_1: ${{ secrets.CAMP_TINY_RPG_RECRUITS_V1_1 }}
           CAMP_TINY_RPG_RECRUITS_V1_2: ${{ secrets.CAMP_TINY_RPG_RECRUITS_V1_2 }}

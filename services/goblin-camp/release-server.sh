@@ -130,6 +130,31 @@ with ZipFile(BytesIO(raw)) as bundle, manifest.open("w", encoding="utf-8") as ch
         checksums.write(f"{sha256(data).hexdigest()}  {filename}\n")
 PY
 unset CAMP_TINY_RPG_RECRUITS_V1_1 CAMP_TINY_RPG_RECRUITS_V1_2
+# Private visual assets are installed only in the staged application.
+"$python" - "$staged_module" <<'PY'
+from base64 import b64decode
+from hashlib import sha256
+from io import BytesIO
+from os import environ
+from pathlib import Path
+import sys
+from zipfile import ZipFile
+
+module = Path(sys.argv[1])
+raw = b64decode("".join(environ[f"CAMP_ANIM_F0445B1F_{i}"] for i in range(1, 5)), validate=True)
+if sha256(raw).hexdigest() != "f0445b1f1683f6a34f135d3392febe1c1259b5efcaa532aa5dcc096f5390cffa":
+    raise SystemExit("Wrong animation bundle")
+with ZipFile(BytesIO(raw)) as bundle:
+    for name in bundle.namelist():
+        target = (module / name).resolve()
+        if target.parent == module and name in {"anim1_clips.py", "anim4_data.py"}:
+            pass
+        elif not (target.is_relative_to(module / "art/tiny-rpg-recruits") and target.suffix == ".png"):
+            raise SystemExit("Invalid animation path")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(bundle.read(name))
+PY
+unset CAMP_ANIM_F0445B1F_{1..4}
 PYTHONPATH="$staged_server" SDL_VIDEODRIVER=dummy PYGAME_HIDE_SUPPORT_PROMPT=1 \
     "$python" - "$staged_module/art" "$stage/attack-art.sha256" <<'PY'
 from base64 import b64decode
@@ -248,6 +273,10 @@ if (path.parent / "server" / "raspberry-pi" / "cyd_world" / "art" / "tiny-rpg-ro
             strip = pygame.image.load(str(roster_art / f"{slot}-{clip}.png"))
             assert strip.get_bounding_rect(min_alpha=128).top >= 10, "Unexpected Ant or Cat headwear"
 sprites = load_camp_sprites(path.parent)
+from cyd_world.anim1_clips import CLIPS
+from cyd_world.anim4_data import DATA
+assert len(CLIPS) == 18 and len(DATA) == 11
+assert sum(len(key) == 4 and key[0] in dungeon.RECRUIT_ART and key[1] == "Right" for key in sprites) == 30
 for class_id in dungeon.RECRUIT_ART:
     for action in ("Idle", "Walking"):
         assert all(frame.get_bounding_rect() for frame in sprites[class_id, "Right", action])

@@ -6,6 +6,7 @@ from pathlib import Path
 import pygame
 
 from .dungeon import RECRUIT_ART
+from .anim2_attacks import add_variants
 
 
 CAMP_SPRITE_HEIGHT = 52
@@ -150,8 +151,10 @@ def load_recruit_sprites(folder):
     for class_id, (_, asset) in RECRUIT_ART.items():
         strips = {}
         attack = "Attack" if asset in ("Priest", "Skeleton Archer") else "Attack01"
-        for action, suffix in (("Idle", "Idle"), ("Walking", "Walk"), ("Attack", attack)):
+        for action, suffix in (("Idle", "Idle"), ("Walking", "Walk"), ("Attack", attack), ("Hurt", "Hurt")):
             path = folder / asset / asset / f"{asset}_{suffix}.png"
+            if action == "Hurt" and not path.is_file():
+                continue
             if suffix == "Walk" and not path.is_file():
                 path = path.with_name(f"{asset}_Walk01.png")
             if action == "Attack" and not path.is_file():
@@ -162,11 +165,12 @@ def load_recruit_sprites(folder):
                 raise ValueError(f"Expected 100×100 sprite cells in {path}")
             strips[action] = [sheet.subsurface((x, 0, 100, 100)) for x in range(0, width, 100)]
         bounds = [frame.get_bounding_rect() for action, frames in strips.items()
-                  if action != "Attack" for frame in frames]
+                  if action in ("Idle", "Walking") for frame in frames]
         crop = bounds[0].unionall(bounds[1:])
+        add_variants(sprites, folder / asset / asset, asset, class_id, crop)
         for action, frames in strips.items():
             area = crop
-            if action == "Attack":
+            if action in ("Attack", "Hurt"):
                 bounds = crop.unionall([frame.get_bounding_rect() for frame in frames])
                 half_width = max(crop.centerx - bounds.left, bounds.right - crop.centerx)
                 area = pygame.Rect(crop.centerx - half_width, bounds.top, half_width * 2, bounds.height)

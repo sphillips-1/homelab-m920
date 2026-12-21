@@ -363,6 +363,9 @@ class Expedition:
     def __init__(self, party_sprite=None):
         self.landscape = False
         self.party_sprite = party_sprite
+        self.hurt_sprite = None
+        self.special_sprite = None
+        self.shot_profile = None
         self.layers = forest_layers()
         self.backdrop = pygame.Surface(SIZE)
         self.backdrop.fill("#789995")
@@ -391,7 +394,11 @@ class Expedition:
         label = self.label(content)
         surface.blit(label, (right - label.get_width(), y))
 
-    def draw_party(self, surface, seconds, hero_x, stride, phase):
+    def draw_party(self, surface, seconds, hero_x, stride, phase, target=(235, 120)):
+        from .anim5_projectiles import draw as draw_shot
+        shots = []
+        from .anim1_hurt import reaction
+        from .anim4_special import DATA
         tribe = self.party.snapshot.tribe
         if tribe:
             members = list(enumerate(self.party.members))
@@ -410,23 +417,42 @@ class Expedition:
             cycle = (seconds * 8 - index) % len(BOSS_LUNGE)
             beat = int(cycle)
             fighting = phase in ("boss", "skirmish")
+            progress_in_clip = cycle / len(BOSS_LUNGE)
+            shot = (self.shot_profile(member, seconds, progress_in_clip)
+                    if tribe and fighting and self.shot_profile else None)
             arriving = False
             if member.adventurer_id in self.party.arrivals:
                 age = seconds - self.party.arrivals[member.adventurer_id]
                 arriving = age < ARRIVAL_SECONDS
-            if arriving:
+            if arriving and not (self.special_sprite and tribe and index and (member.class_id, "Summon") in DATA):
                 remaining = 1 - age / ARRIVAL_SECONDS
                 x -= int((x + 15) * remaining * remaining)
                 step = (-1, 0, 1, 0)[int(seconds * 12) % 4]
                 walking = True
                 fighting = False
+            elif fighting and shot:
+                step = 0
             elif fighting:
                 lunge = BOSS_LUNGE[beat] if phase == "boss" else BOSS_LUNGE[beat] * 2 // 3
                 x += lunge // 3 if self.landscape else lunge
                 step = BOSS_LIFT[beat]
             feet = (dungeon_display.COMBAT_GROUND_Y if tribe else 146) + offset_y
             sprite = None
-            if self.party_sprite:
+            hit = reaction(seconds, phase, index, len(members)) if tribe and fighting and self.hurt_sprite else None
+            special = self.special_sprite(member.class_id, phase, seconds, seconds - self.phase_started,
+                             index, len(members), age if arriving else None) if self.special_sprite and tribe and index else None
+            if special is not None:
+                sprite = special
+                x = hero_x + offset_x
+                feet += round(5 * sprite.get_width() / 100)
+                step = 0
+                fighting = False
+            elif hit:
+                progress, recoil = hit
+                x = hero_x + offset_x - recoil
+                step = 0
+                sprite = self.hurt_sprite(member, seconds, progress)
+            elif self.party_sprite:
                 if fighting:
                     sprite = self.party_sprite(member, 1, False, seconds, attack=cycle / len(BOSS_LUNGE))
                 else:
@@ -443,12 +469,21 @@ class Expedition:
                 color = (rgb565(CYD_PALETTE[member.palette]) if member.palette is not None
                          else PARTY_COLORS[index % len(PARTY_COLORS)])
                 draw_adventurer(surface, x, feet, step, 1, color, member.variant, member.class_id)
-            if fighting and beat == 4:
+            if fighting and shot:
+                release_time = seconds - progress_in_clip + shot[2]
+                interrupted = self.hurt_sprite and reaction(release_time, phase, index, len(members))
+                arrived = self.party.arrivals.get(member.adventurer_id)
+                if not interrupted and (arrived is None or release_time >= arrived + ARRIVAL_SECONDS):
+                    shots.append((shot, progress_in_clip, (hero_x + offset_x + 12, feet - 11)))
+            elif fighting and beat == 4:
                 trail = "#85e5f4" if member.class_id in (3, 7) else "#f6d181"
                 y = feet - 26
                 pygame.draw.lines(surface, trail, False,
                                   [(x + 14, y + 2), (x + 25, y - 5),
                                    (x + 31, y), (x + 28, y + 9)], width=2)
+
+        for shot, progress_in_clip, origin in shots:
+            draw_shot(surface, shot, progress_in_clip, origin, target)
 
     def roster_label(self):
         members = self.party.members
@@ -597,7 +632,12 @@ class Expedition:
         elif phase == "return":
             hero_x += 22 if landscape else 22 + min(130, int(phase_seconds * 6))
             self.draw_return(surface, seconds, snapshot.boss_won)
-        self.draw_party(surface, seconds, hero_x, stride, party_phase)
+        target = (235, 120)
+        if trail_fight:
+            _, height, elevation = dungeon_display.TRAIL_ENEMIES[art]
+            target = (hero_x + (46 if landscape else 78),
+                      dungeon_display.COMBAT_GROUND_Y + elevation - height // 2)
+        self.draw_party(surface, seconds, hero_x, stride, party_phase, target=target)
         if dungeon_room and phase in ("journey", "boss"):
             dungeon_display.draw_fight_track(surface, snapshot.progress, phase == "boss", landscape)
 
