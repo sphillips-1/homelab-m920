@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run inside authentik-worker using ak shell. Membership is managed separately."""
+"""Run inside authentik-server using ak shell. Membership is managed separately."""
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener

@@ -252,7 +252,8 @@ log "Reconciling Beszel native Authentik SSO"
 python3 "${REPO_DIR}/scripts/configure-beszel-sso.py"
 
 log "Reconciling and checking HolyArrs public SSO"
-docker exec -i authentik-worker ak shell \
+# Only the server shares the gateway network for the readiness check.
+docker exec -i authentik-server ak shell \
     < "${REPO_DIR}/scripts/reconcile-holyarrs-public-sso.py"
 
 log "Reconciling restricted Goblin Camp SSO"
