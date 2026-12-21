@@ -2,7 +2,6 @@ FROM node:22-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap ca-certificates git openssh-client ripgrep \
     && rm -rf /var/lib/apt/lists/* \
     && npm install -g @openai/codex@0.177.1 && codex remote-control pair --help
-RUN npm install --prefix /opt --ignore-scripts --no-audit --no-fund ws@8.23.4
 COPY king.mjs /opt/king.mjs
 USER node
 WORKDIR /workspace

@@ -44,9 +44,9 @@ export function readLimits() {
   });
 }
 
-export function deliver(host, port, key, values, magic = 'KCU2') {
+export function deliver(host, port, key, values) {
   const sign = body => Buffer.concat([body, createHmac('sha256', key).update(body).digest()]);
-  const hello = Buffer.concat([Buffer.from(magic), randomBytes(16)]);
+  const hello = Buffer.concat([Buffer.from('KCU2'), randomBytes(16)]);
   return new Promise((resolve, reject) => {
     const socket = createSocket('udp4');
     const timer = setTimeout(() => done(false), 4000);
@@ -66,7 +66,7 @@ export function deliver(host, port, key, values, magic = 'KCU2') {
       if (packet.length !== 68 || !packet.subarray(0, 20).equals(hello) ||
           !timingSafeEqual(packet, sign(packet.subarray(0, 36)))) return;
       const body = Buffer.concat([hello.subarray(0, 4), packet.subarray(20, 36),
-                                  magic === 'KCA1' ? values : Buffer.from(values.map(value => value + 1))]);
+                                  Buffer.from(values.map(value => value + 1))]);
       socket.send(sign(body));
       body[0] = 65;
       ack = sign(body);
@@ -79,14 +79,6 @@ async function report() {
   const hex = readFileSync('/home/node/.king-usage-key', 'utf8').trim();
   if (!/^[a-f0-9]{64}$/i.test(hex)) throw new Error('Invalid usage key');
   const key = Buffer.from(hex, 'hex');
-  // King supports one outstanding challenge. Serialize allowance and alert exchanges.
-  let tail = Promise.resolve();
-  const send = (values, magic) => {
-    const next = tail.then(() => deliver(process.env.KING_HOST, 42146, key, values, magic));
-    tail = next.catch(() => {});
-    return next;
-  };
-  if (!process.argv.includes('--once')) void watch(send);
   let lastStatus;
   while (true) {
     const start = Date.now();
@@ -97,7 +89,7 @@ async function report() {
       const values = [remaining(limits.primary, 300, now), remaining(limits.secondary, 10080, now)];
       if (values.some(value => value >= 0)) {
         status = 'waiting for King';
-        await send(values);
+        await deliver(process.env.KING_HOST, 42146, key, values);
         writeFileSync('/tmp/king-last-ack', new Date().toISOString());
         status = values.includes(-1) ? 'partial acknowledgement' : 'both limits acknowledged';
       }
@@ -113,78 +105,3 @@ async function report() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await report();
-
-export function approvalTracker(send) {
-  const active = new Map();
-  return async (waiting, now) => {
-    for (const id of waiting) {
-      if (!active.has(id)) active.set(id, { token: randomBytes(16), refresh: 0 });
-    }
-    for (const [id, entry] of active) {
-      const open = waiting.has(id);
-      if (open && now < entry.refresh) continue;
-      try {
-        await send(Buffer.concat([entry.token, Buffer.from([Number(open)])]), 'KCA1');
-        if (open) entry.refresh = now + 20000;
-        else active.delete(id);
-      } catch { /* Retry with the same token on the next successful poll. */ }
-    }
-  };
-}
-
-async function watch(send) {
-  const update = approvalTracker(send);
-  for (;;) {
-    let socket;
-    try {
-      const { default: WebSocket } = await import('ws');
-      socket = new WebSocket('ws+unix:///home/node/.codex/app-server-control/app-server-control.sock:/',
-                             { handshakeTimeout: 5000 });
-      let seq = 0;
-      let pending;
-      socket.on('error', () => socket.terminate());
-      socket.on('close', () => pending?.reject(new Error('closed')));
-      socket.on('message', raw => {
-        let msg;
-        try { msg = JSON.parse(raw); } catch { return; }
-        if (!pending || msg.method || msg.id !== seq) return;
-        if (msg.error) pending.reject(new Error('rpc'));
-        else pending.resolve(msg.result);
-      });
-      await new Promise((resolve, reject) => {
-        socket.once('open', resolve);
-        socket.once('close', reject);
-      });
-      async function read(method, params) {
-        const timer = setTimeout(() => socket.terminate(), 8000);
-        try {
-          return await new Promise((resolve, reject) => {
-            if (socket.readyState !== WebSocket.OPEN) return reject(new Error('offline'));
-            pending = { resolve, reject };
-            socket.send(JSON.stringify({ id: ++seq, method, params }));
-          });
-        } finally { clearTimeout(timer); pending = undefined; }
-      }
-      await read('initialize', { clientInfo: { name: 'rowanvale_status', version: '1.0.0' } });
-      socket.send(JSON.stringify({ method: 'initialized' }));
-      for (;;) {
-        const waiting = new Set();
-        let cursor;
-        do {
-          const page = await read('thread/loaded/list', { limit: 100, cursor });
-          for (const threadId of page.data) {
-            const { thread } = await read('thread/read', { threadId, includeTurns: false });
-            if (thread.status?.activeFlags?.includes('waitingOnApproval')) waiting.add(threadId);
-          }
-          cursor = page.nextCursor;
-        } while (cursor);
-        await update(waiting, Date.now());
-        writeFileSync('/tmp/king-approval-watch', new Date().toISOString());
-        await sleep(2000);
-      }
-    } catch {
-      socket?.terminate();
-      await sleep(5000);
-    }
-  }
-}

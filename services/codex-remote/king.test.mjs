@@ -35,21 +35,3 @@ test('authenticated King exchange ignores invalid challenges and verifies receip
   });
   await deliver('127.0.0.1', server.address().port, key, [31,73]);
 });
-
-import { approvalTracker } from './king.mjs';
-test('approval edges, retries, overlapping threads and dismissal', async () => {
-  const calls = [];
-  const update = approvalTracker(async (packet, magic) => {
-    assert.equal(magic, 'KCA1');
-    assert.equal(packet.length, 17);
-    calls.push(packet);
-    if (calls.length === 1) throw Error('lost receipt');
-  });
-  for (const [ids, time] of [['a',1],['a',2],['a',3],['ab',4],['b',5],['b',21000],['',22000],['a',23000]])
-    await update(new Set(ids), time);
-  assert.deepEqual(calls.map(p => p[16]), [1,1,1,0,1,0,1]);
-  assert.deepEqual(calls[0], calls[1]);
-  assert.deepEqual(calls[2], calls[4]);
-  assert.deepEqual(calls[0].subarray(0,16), calls[3].subarray(0,16));
-  assert.notDeepEqual(calls[0], calls[6]);
-});
