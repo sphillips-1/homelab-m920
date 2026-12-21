@@ -18,10 +18,11 @@ services:
     ports:
       - "${VIDEO_LAN_IP:-192.168.4.27}:443:8443"
     volumes:
-      - /srv/homelab/appdata/holyarrs-tls/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./https.conf:/etc/nginx/conf.d/default.conf:ro
       - /srv/homelab/appdata/holyarrs-tls/live:/etc/letsencrypt/live:ro
       - /srv/homelab/appdata/holyarrs-tls/archive:/etc/letsencrypt/archive:ro
     networks:
+      homelab: {}
       holyarrs-proxy:
         ipv4_address: 172.30.93.2
 
