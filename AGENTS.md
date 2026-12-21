@@ -33,3 +33,9 @@ Never commit application databases, media, generated metadata, credentials, or o
 ## Network addresses
 
 Consult [docs/network-inventory.md](docs/network-inventory.md) for known host IP addresses before asking the user or using addresses from older examples. Update that inventory when an address changes.
+
+## Shared session context
+
+At startup read [context](docs/context.md), [handoff](docs/handoff.md) and [current state](docs/current-state.md). Check the branch and recent changes before relying on the snapshot.
+
+For substantive work, update affected guides and the handoff with checks and remaining work. Record significant rationale in [decisions](docs/decisions.md), reusable fixes in [lessons learned](docs/lessons-learned.md) and outstanding plans in the [roadmap](docs/roadmap.md). Keep secrets, raw chats and machine state out of Git.
