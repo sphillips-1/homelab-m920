@@ -71,3 +71,15 @@ Upstream references: [HolyArrs installation](https://docs.holyarrs.com/start/ins
 [download clients](https://docs.holyarrs.com/start/connect/),
 [Jellyfin integration](https://docs.holyarrs.com/library/media-servers/),
 and [LinuxServer qBittorrent](https://docs.linuxserver.io/images/docker-qbittorrent/).
+
+## Signing in
+
+Open https://holyarrs.shelfgoblin.dev/ or the HolyArrs tile in Authentik.
+Both use the same Nginx launcher and HolyArrs OIDC client. The public
+tunnel also requires Authentik proxy access before reaching the internal
+gateway on port 8080. Both applications require the holyarrs-users group.
+The LAN recovery page remains available at /login.
+
+The SSO overlay uses the tracked https.conf and existing certificate mounts.
+The host https.conf file remains the deployment opt-in marker. Verify that
+/sso/launch serves the launcher on LAN and requires Authentik off LAN.

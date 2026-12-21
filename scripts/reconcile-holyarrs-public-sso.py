@@ -10,6 +10,12 @@ from authentik.outposts.models import Outpost
 from authentik.policies.models import PolicyBinding
 from authentik.providers.proxy.models import ProxyProvider
 
+# Do not redirect public traffic to a missing or stale gateway.
+gateway = 'http://holyarrs-https:8080'
+with build_opener().open(gateway + '/sso/launch', timeout=5) as response:
+    if b'/sso/launch.js' not in response.read():
+        raise RuntimeError('HolyArrs SSO launcher unavailable')
+
 with transaction.atomic():
     template = ProxyProvider.objects.get(name='Status Proxy')
     group, _ = Group.objects.get_or_create(name='holyarrs-users')
@@ -18,14 +24,14 @@ with transaction.atomic():
         'authorization_flow': template.authorization_flow,
         'invalidation_flow': template.invalidation_flow,
         'mode': 'proxy', 'external_host': 'https://holyarrs.shelfgoblin.dev',
-        'internal_host': 'http://holyarrs:6262',
+        'internal_host': gateway,
         'skip_path_regex': '', 'basic_auth_enabled': False,
     })
     provider.set_oauth_defaults()
     provider.save()
     app, _ = Application.objects.update_or_create(slug='holyarrs-public', defaults={
         'name': 'HolyArrs Public', 'provider': provider, 'group': 'Administration',
-        'meta_launch_url': 'https://bambu.shelfgoblin.dev',
+        'meta_launch_url': 'https://holyarrs.shelfgoblin.dev/sso/launch',
         'meta_icon': 'fa://fa-film', 'meta_hide': True, 'policy_engine_mode': 'all',
     })
     PolicyBinding.objects.update_or_create(target=app, order=0, defaults={
@@ -44,7 +50,7 @@ class NoRedirect(HTTPRedirectHandler):
 # SSO on both browser and API requests before deployment restarts the tunnel.
 opener = build_opener(NoRedirect)
 deadline = monotonic() + 60
-for path in ('/', '/api/v1/auth/oidc/callback'):
+for path in ('/', '/sso/launch', '/api/v1/auth/oidc/callback'):
     request = Request(f'http://authentik-server:9000{path}', headers={
         'Host': 'holyarrs.shelfgoblin.dev', 'X-Forwarded-Proto': 'https',
     })
