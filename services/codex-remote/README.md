@@ -34,3 +34,13 @@ After a board credential rotation, replace the reporting secret and redeploy.
 To check freshness, run docker exec codex-remote cat /tmp/king-last-ack.
 The file contains only the UTC time of the last verified receipt. If King is
 asleep the reporter keeps trying. After 90 seconds without data King shows dashes.
+
+## Approval alerts
+
+The reporter reads loaded thread status from the managed daemon socket every
+two seconds. A continuous waitingOnApproval interval in one thread gets one
+random KCA1 token. King refreshes silently every 20 seconds and clears on exit
+from that state. Very short waits can be missed and overlapping approvals in
+one thread share an alert. Only threads running on this daemon are covered.
+The watcher never resumes threads, responds to approvals or logs their contents.
+Check /tmp/king-approval-watch inside the container for the last completed poll.
