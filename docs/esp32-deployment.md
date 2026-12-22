@@ -99,14 +99,14 @@ Press BOOT briefly to toggle the display. Hold BOOT for five seconds and
 release to open that board's Wi-Fi setup.
 ## USB device binding
 
-| Target | USB by-id basename | MAC | Flash |
+| Target | USB device link | MAC | Flash |
 | --- | --- | --- | --- |
 | Waveshare ESP32-S3 (observed November 15, 2026) | `usb-Espressif_USB_JTAG_serial_debug_unit_28:84:85:55:4C:1C-if00` | `28:84:85:55:4c:1c` | 16 MB |
-| CYD (observed November 5, 2026) | `usb-1a86_USB_Serial-if00-port0` | `48:9d:31:c0:27:5c` | 4 MB |
+| M920 Services | `by-path/pci-0000:00:14.0-usb-0:5:1.0-port0` | `48:9d:31:c0:27:5c` | 4 MB |
 
 To replace a board, set the repository variables `WAVESHARE_SERIAL_DEVICE`
 and `WAVESHARE_MAC` for the Waveshare or `ESP32_SERIAL_DEVICE` and
-`ESP32_MAC` for the CYD. Set the serial variable to the full
+`ESP32_MAC` for the CYD. For CYDs use the full `/dev/serial/by-path/...` path because the three UARTs share an ID. For the Waveshare use the full
 `/dev/serial/by-id/...` path. The flasher checks the chip and MAC before
 backing up or writing.
 
