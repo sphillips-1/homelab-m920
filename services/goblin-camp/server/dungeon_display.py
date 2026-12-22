@@ -10,6 +10,19 @@ import pygame
 ART = Path(__file__).with_name("art") / "dungeon"
 ENEMY_ART = ART.with_name("tiny-rpg-enemies")
 COMBAT_GROUND_Y = 149
+# Expedition leaders use half of the 52-pixel camp frame.
+MONSTER_HEIGHT = round(26 * 2.5)
+
+
+def monster_bottom(bottom, original_height):
+    """Keep the original idle center fixed across idle and attack frames."""
+    return bottom + round((MONSTER_HEIGHT - original_height) / 2)
+
+
+def scaled_monster(sprite):
+    return pygame.transform.scale_by(sprite, MONSTER_HEIGHT / sprite.get_height())
+
+
 BOSS_ENEMIES = {
     "cratebreaker": "Minotaur", "wickwhistle": "Warlock", "barrelfox": "Demon C",
     "brineguard": "Black Knight B", "pepperjack": "Blood Monster A",
@@ -107,8 +120,8 @@ def draw_fight_track(surface, progress, boss_active, landscape=False):
 
 
 def trail_name(name, art):
-    enemy, height, _ = TRAIL_ENEMIES[art]
-    return enemy if enemy_clip(enemy, "idle", height) else name
+    enemy, _, _ = TRAIL_ENEMIES[art]
+    return enemy if enemy_clip(enemy, "idle", MONSTER_HEIGHT) else name
 
 
 @lru_cache(maxsize=33)
@@ -157,8 +170,9 @@ def trail_sprite(art):
 
 def draw_trail_monster(surface, art, progress, seconds, x):
     beat = seconds % 1
-    name, height, elevation = TRAIL_ENEMIES[art]
-    anchor_y = COMBAT_GROUND_Y + elevation
+    name, original_height, elevation = TRAIL_ENEMIES[art]
+    height = MONSTER_HEIGHT
+    anchor_y = monster_bottom(COMBAT_GROUND_Y + elevation, original_height)
     if progress >= .97 and enemy_clip(name, "idle", height):
         return
     if draw_enemy(surface, name, height, x, anchor_y, seconds,
@@ -171,6 +185,8 @@ def draw_trail_monster(surface, art, progress, seconds, x):
     x += round(recoil * 5)
     y = COMBAT_GROUND_Y - round(abs(sin(seconds * 5)) * 2)
     sprite = trail_sprite(art)
+    y = monster_bottom(y, sprite.get_height())
+    sprite = scaled_monster(sprite)
     if progress >= .85:
         falling = (progress - .85) / .15
         sprite = pygame.transform.rotate(sprite, -70 * falling)
@@ -209,9 +225,11 @@ def draw_boss(surface, boss, seconds, *, landscape=False):
     height = {"Minotaur": 65, "Warlock": 58, "Flame Golem": 68}.get(name, 59)
     if landscape:
         height = min(height, 56)
+    bottom = monster_bottom(COMBAT_GROUND_Y, height)
+    height = MONSTER_HEIGHT
     if enemy_clip(name, "idle", height):
         pygame.draw.ellipse(surface, "#272432", (211, 144, 48, 8))
-        draw_enemy(surface, name, height, 235, COMBAT_GROUND_Y, seconds,
+        draw_enemy(surface, name, height, 235, bottom, seconds,
                    (beat - .30) / .65 if .30 <= beat <= .95 else None)
         return
     strike = max(0, 1 - 5 * abs(beat - .65))
@@ -221,6 +239,8 @@ def draw_boss(surface, boss, seconds, *, landscape=False):
     x = 235 - round(strike * (24 if gear in ("Shield", "Blade", "Clasp") else 7))
     y = COMBAT_GROUND_Y - round(abs(sin(seconds * 4)) * 3)
     pygame.draw.ellipse(surface, "#272432", (x - 24, 144, 48, 8))
+    y = monster_bottom(y, sprite.get_height())
+    sprite = scaled_monster(sprite)
     if move == "mist doubles" and beat < .58:
         reflection = sprite.copy()
         reflection.set_alpha(105)
