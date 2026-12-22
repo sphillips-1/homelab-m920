@@ -1,6 +1,7 @@
 """Browser dungeon content and persistent floor progress."""
 
 import json
+from . import danger
 from pathlib import Path
 
 LEGACY_CONTENT = json.loads(Path(__file__).with_name("dungeon-v1.json").read_text(encoding="utf-8"))
@@ -108,7 +109,8 @@ def away_ids(expeditions):
 
 def available_recruits(db, expeditions):
     away = away_ids(expeditions)
-    return [row for row in recruits(db) if f'camp-recruit-{row["seat"]}' not in away]
+    captives = danger.load(db).get('captives', ())
+    return [row for row in recruits(db) if row['seat'] not in captives and f'camp-recruit-{row["seat"]}' not in away]
 
 
 def recruit_member(row):

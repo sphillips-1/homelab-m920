@@ -471,11 +471,14 @@ class CampGame:
         pygame.transform.scale(scene, self.preview_canvas.get_size(), self.preview_canvas)
         surface.blit(self.preview_canvas, (frame.x + 3, frame.y + 22))
 
-    def draw_camp(self, surface, seconds, players, connected, *, night=False):
+    def draw_clearing(self, surface, seconds, night):
         surface.blit(self.night_scenery if night else self.scenery, (0, 0))
         self.fire_canvas.fill((0, 0, 0, 0))
         Camp.draw_fire(self.fire_canvas, seconds)
         surface.blit(self.fire_canvas, (282, 131), (115, 88, 77, 68))
+
+    def draw_camp(self, surface, seconds, players, connected, *, night=False):
+        self.draw_clearing(surface, seconds, night)
         self.goblin_hits = []
         self.menu_hits = []
         elapsed = max(0.0, seconds - self.last_frame) if self.last_frame is not None else 0.0
@@ -497,7 +500,7 @@ class CampGame:
         timers = []
         prompts = []
         for index, wanderer in enumerate(self.wanderers):
-            if index not in players_by_slot or players_by_slot[index]["kind"] == "expedition":
+            if index not in players_by_slot or players_by_slot[index]["kind"] in ("expedition", "captive", "rescue"):
                 continue
             if players_by_slot[index]["kind"] != "training" and index not in self.scuffle:
                 wanderer.advance(elapsed)
@@ -557,7 +560,7 @@ class CampGame:
                 self.goblin_hits.append((position.union(badge).inflate(8, 6), index))
 
         scouts = sorted(slot for slot, player in players_by_slot.items()
-                        if slot >= len(CAMP_HEADS) and player["kind"] != "expedition")
+                        if slot >= len(CAMP_HEADS) and player["kind"] not in ("expedition", "captive", "rescue"))
         capacity = len(SCOUT_SPOTS)
         # Advance one spot at a time so the other scouts keep their routes.
         offset = int(seconds // SCOUT_ROTATION_SECONDS) if len(scouts) > capacity else 0

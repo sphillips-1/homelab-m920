@@ -139,7 +139,29 @@ function connectScene() {
   });
 }
 
+const danger = element("button", "DANGER", "danger");
+danger.hidden = true;
+clearing.append(danger);
+const notice = element("p");
+notice.setAttribute("role", "status");
+notice.hidden = true;
+clearing.after(notice);
+danger.addEventListener("click", () => {
+  const leader = players[0];
+  if (leader?.danger?.action) send(leader.danger.action, 1, leader.revision);
+});
+
 function render() {
+  danger.hidden = !players[0]?.danger?.action || !!expedition;
+  danger.disabled = pending || !connected;
+  const event = players[0]?.danger;
+  notice.hidden = !event?.missing;
+  if (event?.missing) {
+    const message = event.monsterName + " took " + event.missing.join(", ") +
+      ". Choose a leader at camp to rescue them.";
+    if (notice.textContent !== message) notice.textContent = message;
+  }
+  if (players[0]?.danger?.monster) selected = null;
   seats.forEach(({goblin, entry, name, status}, index) => {
     const player = players[index];
     if (entry) entry.hidden = !player;

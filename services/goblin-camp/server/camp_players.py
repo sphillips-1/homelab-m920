@@ -7,7 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
-from . import camp_classes, dungeon
+from . import camp_classes, dungeon, danger
 
 CONTENT = Path(__file__).resolve().parents[3] / "shared" / "content"
 KING_SEAT = 3
@@ -60,6 +60,7 @@ class CampPlayers:
         rarities = ("common", "uncommon", "rare", "epic", "legendary")
         self.equipment_rarity = {item_id: rarities.index(item["rarity"]) for item_id, item in self.items.items()}
         with self.database.connection() as db:
+            danger.initialize(db)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS camp_players (
                     seat INTEGER PRIMARY KEY CHECK (seat BETWEEN 1 AND 4),
@@ -608,7 +609,9 @@ class CampPlayers:
             legacy = next((expedition for expedition in expeditions if not expedition.get("tribe_rules")), None)
             recruits = dungeon.recruits(db) if browser_dungeon else []
             rescued_bosses = {f'dungeon_{row["boss_id"]}' for row in recruits}
-            available = len(dungeon.available_recruits(db, tribe)) if browser_dungeon else 0
+            event = danger.update(db, now) if browser_dungeon else {}
+            home = [r["seat"] for r in dungeon.available_recruits(db, tribe)] if browser_dungeon else []
+            available = len(home)
 
             rows = db.execute("SELECT * FROM camp_players ORDER BY seat").fetchall()
             states = {row["seat"]: json.loads(row["state"]) for row in rows}
@@ -616,6 +619,13 @@ class CampPlayers:
                         for seat in states}
             if browser_dungeon:
                 strength[KING_SEAT] = states[KING_SEAT].get("king_size", strength[KING_SEAT])
+
+            if (event.get("phase") == "warning" and home and now is not None
+                    and controller_seat is None and command and command.seat == 1
+                    and command.revision == states[1]["revision"]
+                    and command.action == "danger-" + event["token"]):
+                danger.begin(db, event, now, home)
+                available -= len(event["captives"])
 
             def player_expedition(player):
                 if not browser_dungeon:
@@ -643,10 +653,22 @@ class CampPlayers:
                     index = int(bool(options) and options[0][1] == "Expedition")
                     options.insert(index, ("challenge", "Challenge King"))
                     view["lines"].append(f"Your tribe: {strength[seat]} · King: {king}")
+                if event.get("leader") == seat:
+                    remaining = max(0, (event["return_at"] - now + 999) // 1000) if now is not None else None
+                    timer = f" · {remaining // 60}:{remaining % 60:02}" if remaining is not None else ""
+                    view.update(kind="rescue", options=[], lines=["Rescuing scouts" + timer])
+                elif event.get("phase") == "attack" and view["kind"] != "expedition":
+                    view["options"] = []
+                elif (event.get("phase") == "missing" and view["kind"] == "camp"
+                      and seat != KING_SEAT and now is not None and controller_seat is None):
+                    names = ", ".join(r["name"] for r in recruits if r["seat"] in event["captives"])
+                    view["lines"].append(f'{event["monster"]} took {names}')
+                    view["options"].insert(0, ("rescue-" + event["token"], "Rescue scouts · 15 min"))
                 return view
 
             players = []
             for seat, player in states.items():
+                started_rescue = False
                 original = json.dumps(player)
                 self.migrate_player(db, player)
                 label = self.settle(db, player, now, browser_dungeon)
@@ -660,7 +682,10 @@ class CampPlayers:
                 action = command.action if command and command.seat == seat else None
                 if (controller_seat in (None, seat) and command and command.seat == seat and command.revision == player["revision"]
                         and json.dumps(player) == original and action in dict(view["options"])):
-                    if action in KING_ADJUSTMENTS:
+                    if action.startswith("rescue-"):
+                        danger.rescue(db, event, now, seat)
+                        started_rescue = True
+                    elif action in KING_ADJUSTMENTS:
                         strength[seat] += KING_ADJUSTMENTS[action]
                         player["king_size"] = strength[seat]
                     elif action == "challenge":
@@ -677,7 +702,7 @@ class CampPlayers:
                     label = self.settle(db, player, now, browser_dungeon)
                 if seat == controller_seat and now is not None and not browser_dungeon:
                     self.credit_controller_time(db, seat, player, now)
-                if json.dumps(player) != original:
+                if json.dumps(player) != original or started_rescue:
                     player["revision"] += 1
                     db.execute("UPDATE camp_players SET state = ? WHERE seat = ?", (json.dumps(player), seat))
                 players.append((seat, player, label, defeated))
@@ -686,6 +711,14 @@ class CampPlayers:
                 for view in views:
                     leader = camp_adventurer_id(view["seat"])
                     view["rescued_count"] = sum(row["rescued_by"] == leader for row in recruits)
+                if event.get("phase") == "warning" and available and now is not None:
+                    views[0]["danger"] = {"action": "danger-" + event["token"]}
+                elif event.get("phase") == "missing":
+                    names = [r["name"] for r in recruits if r["seat"] in event["captives"]]
+                    views[0]["danger"] = {"missing": names, "monsterName": event["monster"]}
+                elif event.get("phase") == "attack" and now is not None:
+                    views[0]["danger"] = {"monster": event["monster"], "elapsed": (now - event["start"]) / 1000,
+                                          "captives": event["captives"]}
                 away_ids = dungeon.away_ids(tribe)
                 for row in recruits:
                     member = dungeon.recruit_member(row)
@@ -693,4 +726,6 @@ class CampPlayers:
                     views.append({**member, "seat": row["seat"], "class_name": dungeon.RECRUIT_ART[member["class_id"]][0],
                                   "kind": "expedition" if away else "camp", "options": [],
                                   "lines": ["On expedition" if away else "Travels with the tribe"]})
+                    if row["seat"] in event.get("captives", ()) and event["phase"] != "attack":
+                        views[-1].update(kind="captive", lines=["Kidnapped"])
             return views
