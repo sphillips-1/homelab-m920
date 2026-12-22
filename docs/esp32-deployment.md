@@ -12,8 +12,8 @@ Firmware and deployment changes pushed to main deploy the Waveshare by
 default. Pushes that change the CYD status project without changing the
 monitor project deploy the CYD. To deploy manually, open the **ESP32 firmware** workflow
 in GitHub Actions, select **Run workflow** on **main**, and choose
-`waveshare-s3-touch-169`, `cyd` (original display), `cyd-ant` (M920 Vitals)
-or `cyd-cat` (M920 Storage). With `auto`, each CYD uses OTA when its own
+`waveshare-s3-touch-169`, `cyd` (M920 Services), `cyd-ant` (M920 Vitals)
+or `cyd-cat` (M920 Storage). With `auto`, Vitals or Storage uses OTA when its own
 host variable is set and USB otherwise. Check the [MAC and lease](network-inventory.md)
 before choosing a target. Pull requests build and package firmware. Deployment uses the existing `infrastructure`
 environment and approval policy. Deployments run one at a time and reject
@@ -58,7 +58,7 @@ inventory, and provisions the dedicated `CYD_ANT_OTA_KEY` environment
 secret. Use USB `by-path` links when multiple CH340 adapters share a
 `by-id` link.
 
-For Vitals or Storage, enable **provision_wifi** on a manual **usb** deployment to
+For any CYD, enable **provision_wifi** on a manual **usb** deployment to
 load `CYD_WIFI_SSID` and `CYD_WIFI_PASSWORD` from the protected Actions
 environment. The job sends them over USB after verifying the board and
 flashing the firmware. The ESP32 saves them in its Wi-Fi settings and the
@@ -80,6 +80,13 @@ Once Storage joins Wi-Fi, set `CYD_CAT_OTA_HOST` to its verified IPv4 address
 and dispatch `cyd-cat` with transport `ota`.
 
 ### M920 dashboards
+
+M920 Services (`cyd`, USB port 5) shows running/total, non-running and unhealthy
+container counts and host uptime. Non-running containers may be intentional.
+Its PlatformIO project shares the Vitals and Storage sources with a GPIO 21
+backlight. Automatic transport uses USB for Services. Only select OTA after
+verifying its current DHCP lease and setting CYD_OTA_HOST.
+
 
 The deployment IDs `cyd-ant` (M920 Vitals) and `cyd-cat` (M920 Storage) retain their original MAC bindings and secrets. Disk alerts show percent used, orange at 85% and red at 95%. Both displays use a 240 x 320 portrait layout. Both targets build from `hardware/cyd-pets`. Vitals shows CPU load, CPU temperature
 and memory. Storage shows media and system disk usage, running/total containers

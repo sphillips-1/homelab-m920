@@ -246,8 +246,8 @@ if __name__ == '__main__':
             parser.error('USB deployment requires --mac')
         wifi_command = None
         if args.provision_wifi:
-            if args.target not in ('cyd-ant', 'cyd-cat'):
-                parser.error('USB Wi-Fi provisioning requires Ant or Cat')
+            if not is_cyd:
+                parser.error('USB Wi-Fi provisioning requires a CYD')
             try:
                 wifi_command = wifi_provisioning_command(os.environ.get('CYD_WIFI_SSID', ''),
                                                          os.environ.get('CYD_WIFI_PASSWORD', ''))

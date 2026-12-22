@@ -16,7 +16,10 @@ struct BoardProfile {
   const char *page;
 };
 
-#ifdef CYD_PET_CAT
+#if defined(CYD_SERVICES)
+constexpr BoardProfile board{"M920 Services", "m920-services", "M920-Services-Setup", "SERVICES"};
+long uptimeSeconds = -1;
+#elif defined(CYD_PET_CAT)
 constexpr BoardProfile board{"M920 Storage", "m920-storage", "M920-Storage-Setup", "STORAGE"};
 #else
 constexpr BoardProfile board{"M920 Vitals", "m920-vitals", "M920-Vitals-Setup", "VITALS"};
@@ -64,6 +67,9 @@ bool fetchStatus() {
   data.running = doc["containers"]["running"] | -1;
   data.total = doc["containers"]["total"] | -1;
   data.unhealthy = doc["containers"]["unhealthy"] | -1;
+#ifdef CYD_SERVICES
+  uptimeSeconds = doc["uptime"] | -1L;
+#endif
   Serial.printf("M920 %s portrait-r2 sample %lu CPU %.1f media %.1f\n", board.page,
                 (unsigned long)stamp, data.cpu, data.media);
   return true;
@@ -82,6 +88,16 @@ void row(int y, const char *label, float value, bool temp = false) {
   if (value > 0) tft.fillRect(14, y + 31, int(2.12f * min(value, 100.f)), 7, color);
 }
 
+#ifdef CYD_SERVICES
+void serviceRow(int y, const char *label, String value, uint16_t color = TFT_WHITE) {
+  tft.setTextColor(muted, bg);
+  tft.drawString(label, 14, y + 4, 2);
+  tft.fillRect(112, y, 128, 30, bg);
+  tft.setTextColor(color, bg);
+  tft.drawRightString(value, 226, y, 4);
+}
+#endif
+
 void render() {
   Health health = assess(data, online);
   uint16_t color = health.mood == Mood::Critical ? TFT_RED :
@@ -90,7 +106,22 @@ void render() {
   tft.drawString("M920", 14, 8, 4);
   tft.drawRightString(board.page, 226, 13, 2);
   tft.drawFastHLine(14, 43, 212, 0x2125);
-#ifdef CYD_PET_CAT
+#if defined(CYD_SERVICES)
+  bool valid = data.running >= 0 && data.total >= data.running;
+  serviceRow(61, "RUNNING", valid ? String(data.running) + "/" + String(data.total) : String("--"), accent);
+  serviceRow(115, "NOT RUNNING", valid ? String(data.total - data.running) : String("--"));
+  serviceRow(169, "UNHEALTHY", data.unhealthy < 0 ? String("--") : String(data.unhealthy),
+             data.unhealthy > 0 ? TFT_RED : TFT_WHITE);
+  String uptime = "--";
+  if (online && uptimeSeconds >= 0) {
+    uptime = uptimeSeconds >= 86400
+        ? String(uptimeSeconds / 86400) + "d " + String(uptimeSeconds / 3600 % 24) + "h"
+        : String(uptimeSeconds / 3600) + "h " + String(uptimeSeconds / 60 % 60) + "m";
+  }
+  serviceRow(223, "UPTIME", uptime);
+  if (online) Serial.printf("Services rendered %d/%d unhealthy %d uptime %ld\n",
+                            data.running, data.total, data.unhealthy, uptimeSeconds);
+#elif defined(CYD_PET_CAT)
   row(60, "MEDIA DISK", data.media);
   row(133, "SYSTEM DISK", data.root);
   tft.fillRect(0, 193, 240, 86, bg);
@@ -120,7 +151,7 @@ void render() {
 void setup() {
   Serial.begin(115200);
   cydOta::configureOta(true);
-  Serial.printf("%s / JC2432W328\n", board.serialTitle);
+  Serial.println(board.serialTitle);
 
   pinMode(0, INPUT_PULLUP);
   pinMode(TFT_BL, OUTPUT);

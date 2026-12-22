@@ -7,14 +7,14 @@ Use this document as the reference for homelab LAN addresses. These are document
 | Lenovo ThinkCentre M920Q | Primary homelab server; hostname `homelab` | `192.168.4.27` | SSH: `sean@192.168.4.27` |
 | Pi-hole 2 | Secondary DNS | `192.168.4.44` | TCP/UDP 53, [admin](http://192.168.4.44/admin/), SSH user `sean` |
 | Raspberry Pi Zero 2 W | Pi-hole 1, SSH user `admin` | `192.168.4.75` | DNS: TCP/UDP 53; admin: `http://192.168.4.75/admin/` |
-| ESP32-2432S028 CYD | M920Q status display | DHCP (previous lease reassigned to Rowanvale) | Provisioned devices accept LAN OTA on UDP 3232. |
+| M920 Services | Container health and host uptime | DHCP (previous lease reassigned to Rowanvale) | Provisioned devices accept LAN OTA on UDP 3232. |
 | Rowanvale | Waveshare King 1.46 Codex display | DHCP (observed `192.168.4.34` on 2026-12-21) | MAC `80:45:6b:33:89:94`, UDP 42146 usage, UDP 3232 ArduinoOTA |
 
 ## CYD hardware MACs
 
 | Board | Factory MAC | Verification |
 | --- | --- | --- |
-| Shelf Goblin / M920Q status CYD | `48:9d:31:c0:27:5c` | USB and M920Q LAN neighbor entry, 2026-11-24. |
+| M920 Services (`m920-services`) | `48:9d:31:c0:27:5c` | M920 USB port 5, factory MAC verified 2026-12-22. |
 | M920 Storage (`m920-storage`, formerly Cat) | `68:09:47:85:8e:cc` | M920 USB port 8, 2026-12-20. LAN IPv4 192.168.4.51 verified by MAC on 2026-12-20. |
 | M920 Vitals (`m920-vitals`, formerly Ant) | `68:09:47:85:c6:d8` | M920 USB port 7, 2026-12-20. LAN IPv4 192.168.4.49 verified by MAC on 2026-12-20. OTA uses UDP 3232. |
 
