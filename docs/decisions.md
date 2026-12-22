@@ -9,3 +9,8 @@
 | Give Booksnatch its own downloader | Its private network and separate application state keep book requests independent of the video queue. Preserve the internal Folio names in paths and access groups during branding changes. See [Booksnatch](../services/folio/README.md). |
 
 For a new decision, record the constraint, chosen approach, tradeoff and supporting issue or commit. Include discarded alternatives only when there is evidence for them.
+
+## Review upstream image upgrades individually
+
+Use one PR per app release because schema migrations can prevent image-only
+rollback. Keep production changes in the existing main deployment pipeline.
