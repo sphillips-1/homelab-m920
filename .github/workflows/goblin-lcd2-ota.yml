@@ -1,0 +1,57 @@
+name: Goblin Village LCD-2 OTA
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact current CYD recovery/release branch commit
+        required: true
+        default: a067ab027eefae5e3af615ee31d54666bf7776bc
+        type: string
+      deploy:
+        description: Upload to both LCD-2 boards after one review (false = build only)
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: goblin-lcd2-ota
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && !inputs.deploy
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build and validate Ant and Cat privately
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: bash scripts/goblin-lcd2/run.sh validate
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.deploy
+    runs-on: [self-hosted, linux, x64, m920]
+    # One environment review for both devices, never a matrix of deploy jobs.
+    environment: goblin-lcd2-ota
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build, validate, and update both LCD-2 devices
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          GOBLIN_LCD2_GATE_CONFIGURED: ${{ secrets.GOBLIN_LCD2_GATE_CONFIGURED }}
+          GOBLIN_ANT_IP: ${{ secrets.GOBLIN_ANT_IP }}
+          GOBLIN_CAT_IP: ${{ secrets.GOBLIN_CAT_IP }}
+          GOBLIN_ANT_MAC: ${{ secrets.GOBLIN_ANT_MAC }}
+          GOBLIN_CAT_MAC: ${{ secrets.GOBLIN_CAT_MAC }}
+          GOBLIN_ANT_OTA_KEY: ${{ secrets.GOBLIN_ANT_OTA_KEY }}
+          GOBLIN_CAT_OTA_KEY: ${{ secrets.GOBLIN_CAT_OTA_KEY }}
+        run: bash scripts/goblin-lcd2/run.sh deploy
