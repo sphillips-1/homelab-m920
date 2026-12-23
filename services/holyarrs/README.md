@@ -83,3 +83,13 @@ The LAN recovery page remains available at /login.
 The SSO overlay uses the tracked https.conf and existing certificate mounts.
 The host https.conf file remains the deployment opt-in marker. Verify that
 /sso/launch serves the launcher on LAN and requires Authentik off LAN.
+
+## Video download queue
+
+On startup with an existing profile, init/video-queue.sh enables queueing
+and excludes slow transfers from active limits after a 300-second startup
+grace period. The client retains its rate thresholds and concurrency limits.
+This also applies to slow seeds. A new empty profile needs a second start
+after initialization. The script runs before qBittorrent opens its settings.
+To revert, remove the mount through deployment and restore the previous
+queue preferences in the video Web UI.

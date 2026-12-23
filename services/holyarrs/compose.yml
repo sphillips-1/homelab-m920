@@ -56,6 +56,7 @@ services:
       - "${VIDEO_LAN_IP:-192.168.4.27}:8088:8088"
     volumes:
       - /srv/homelab/appdata/qbittorrent-video:/config
+      - ./init:/custom-cont-init.d:ro
       - *video-data
       - *video-storage-required
     healthcheck:
