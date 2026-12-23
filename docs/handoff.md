@@ -10,3 +10,9 @@ on both networks. See [HolyArrs](../services/holyarrs/README.md).
 ## Updating this file
 
 Replace the current entry when work changes hands. Include the date, goal, revision or workflow run, completed checks, unverified assumptions and next action. Keep longer history in Git and link to durable decisions.
+
+## Upstream app checks
+
+Based on 3a4b0c86. See the deployment runbook for GitHub permissions and
+Discord secret setup. Node tests and actionlint passed. After merge, run
+Upstream apps manually and verify PR creation, registry access and delivery.

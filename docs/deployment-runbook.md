@@ -83,3 +83,23 @@ Add a staged Actions workflow that brings up the minimum private stack for
 restore or first-time configuration before running the normal production
 Terraform and release gates. Add service-aware restore tooling with validated
 backups and explicit restore targets, then test the procedure on clean Debian.
+
+## Upstream app updates
+
+Upstream apps runs daily at 10:23 UTC or manually on main. Enable “Allow
+GitHub Actions to create and approve pull requests” in Settings → Actions →
+General. The workflow only creates PRs. Add DISCORD_APP_UPDATES_WEBHOOK
+as a repository Actions secret for new PRs, check failures and Deploy results
+on pushes changing tracked image pins. Without the secret notifications skip.
+
+Each matrix job checks the latest stable GitHub release against Compose,
+requires a linux/amd64 image and pins its index digest. Review migrations,
+plugins, SSO and a restorable backup before merging one update at a time.
+Closing a PR skips that version. Close stale PRs when newer releases appear.
+A merge to main triggers Deploy. Check the run and actual service version,
+especially when video storage is unavailable and HolyArrs can be skipped.
+A schema migration may require restoring matching data with the prior image.
+
+To onboard another numeric-tag image, extend the workflow matrix, the map in
+scripts/upstream-apps.cjs and the deployment filter in scripts/notify-app-update.cjs.
+Run node --test tests/upstream-apps.test.cjs and actionlint before merging.

@@ -73,3 +73,20 @@ jobs:
           FOLIO_HOLYARRS_MEDIA_PATH: ${{ vars.FOLIO_HOLYARRS_MEDIA_PATH }}
           FOLIO_REIMPORT_AUDIOBOOKS: ${{ vars.FOLIO_REIMPORT_AUDIOBOOKS || 'false' }}
         run: bash deploy/m920.sh
+
+  notify-app-updates:
+    if: always() && github.event_name == 'push'
+    needs: [validate, deploy-containers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Report app image changes to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_APP_UPDATES_WEBHOOK }}
+          BEFORE: ${{ github.event.before }}
+          VALIDATION: ${{ needs.validate.result }}
+          DEPLOYMENT: ${{ needs.deploy-containers.result }}
+        run: node scripts/notify-app-update.cjs
