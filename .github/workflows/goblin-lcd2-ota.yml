@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Build and validate Ant and Cat privately
+      - name: Provision isolated builder and validate Ant and Cat privately
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: bash scripts/goblin-lcd2/run.sh validate
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Build, validate, and update both LCD-2 devices
+      - name: Provision builder, validate, and update both LCD-2 devices
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
           GOBLIN_LCD2_GATE_CONFIGURED: ${{ secrets.GOBLIN_LCD2_GATE_CONFIGURED }}

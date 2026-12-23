@@ -25,9 +25,25 @@ git clone --quiet --depth 1 --single-branch --branch "$branch" https://github.co
 [[ $(git -C "$work/source" rev-parse HEAD) == "$SOURCE_SHA" ]] || { echo 'Requested commit is not the current reviewed branch tip; refusing stale/unreviewed build.'; exit 2; }
 export PLATFORMIO_CORE_DIR="$private_root/platformio"
 export PYTHONDONTWRITEBYTECODE=1
-# Never expose deploy credentials to the build scripts or the firmware checkout.
-if ! env -u GOBLIN_ANT_OTA_KEY -u GOBLIN_CAT_OTA_KEY -u GOBLIN_ANT_IP -u GOBLIN_CAT_IP -u GOBLIN_ANT_MAC -u GOBLIN_CAT_MAC -u GOBLIN_LCD2_GATE_CONFIGURED \
-  python3 "$script_dir/deploy.py" build "$work/source" "$private_root/inputs" >>"$log" 2>&1; then
+# The existing M920 Docker runner provisions build-only dependencies in an
+# isolated image. No apt/sudo, host venv, secrets, or device access required.
+mkdir -p "$PLATFORMIO_CORE_DIR"
+builder=goblin-lcd2-builder:local
+# Only the public helper source is in the Docker build context.
+echo 'Provisioning isolated firmware builder.'
+if ! docker build --pull --tag "$builder" "$script_dir" >>"$log" 2>&1; then
+  echo 'Builder provisioning failed; check existing runner Docker access and private log.'; exit 1
+fi
+# Docker does not inherit host environment variables by default. Do not pass
+# OTA secrets, the Docker socket, devices, or unrelated host directories.
+if ! docker run --rm --init --user "$(id -u):$(id -g)" \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --mount "type=bind,source=$work,target=/work" \
+  --mount "type=bind,source=$private_root/inputs,target=/inputs,readonly" \
+  --mount "type=bind,source=$PLATFORMIO_CORE_DIR,target=/platformio" \
+  --mount "type=bind,source=$script_dir,target=/automation,readonly" \
+  --env HOME=/work --env PLATFORMIO_CORE_DIR=/platformio --env PYTHONDONTWRITEBYTECODE=1 \
+  "$builder" sh -c 'umask 077; exec python /automation/deploy.py build /work/source /inputs' >>"$log" 2>&1; then
   echo 'Build or validation failed. Inspect the private runner build log locally.'; exit 1
 fi
 echo 'Both LCD-2 targets built; staged card and source tests passed.'
