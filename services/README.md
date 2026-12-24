@@ -15,6 +15,7 @@ first-install and restore prerequisites.
 - [holyarrs](holyarrs/README.md)
 - [homepage](homepage/README.md) (planned)
 - [jackett](jackett/README.md)
+- [prowlarr](prowlarr/README.md)
 - [jellyfin](jellyfin/README.md)
 - [kids](kids/README.md)
 - [lan-proxy](lan-proxy/README.md)
