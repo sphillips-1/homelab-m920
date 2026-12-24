@@ -173,6 +173,7 @@ docker exec -i authentik-invitation-provisioner python - \
     < "${REPO_DIR}/scripts/reconcile-audiobookshelf-clients.py"
 deploy_service "calibre-web"
 deploy_service "jackett"
+deploy_service "prowlarr"
 log "Preparing Readest persistent state"
 python3 "${REPO_DIR}/scripts/setup-readest.py"
 docker compose -f "${SERVICES_DIR}/readest/compose.yml" run --rm --no-deps -T db-config

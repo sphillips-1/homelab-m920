@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PORTS = {"codex-remote": (42146, 42146), "audiobookshelf-gateway": (13378, 80), "authentik-server": (9000, 9000),
          "cyd-download": (8784, 8784), "calibre-web": (8083, 8083), "jellyfin": (8096, 8096), "beszel": (8090, 8090),
          "kids": (8092, 8080), "lan-proxy": (80, 8080), "local-ai-ollama": (11434, 11434),
-         "local-ai-webui": (3000, 8080), "jackett": (9117, 9117), "holyarrs-holyarrs-1": (6262, 6262),
+         "local-ai-webui": (3000, 8080), "jackett": (9117, 9117), "prowlarr": (9696, 9696), "holyarrs-holyarrs-1": (6262, 6262),
          "holyarrs-qbittorrent-video-1": (8088, 8088)}
 
 
@@ -37,7 +37,7 @@ class ComposePolicyTest(unittest.TestCase):
                     actual = [(int(p["published"]), int(p["target"])) for p in service.get("ports", [])]
                     self.assertEqual(actual, expected)
                     for port in service.get("ports", []):
-                        if name in ("local-ai-ollama", "local-ai-webui", "jackett"):
+                        if name in ("local-ai-ollama", "local-ai-webui", "jackett", "prowlarr"):
                             self.assertEqual(port.get("host_ip"), "127.0.0.1")
                         if name == "codex-remote":
                             self.assertEqual(port["protocol"], "udp")
@@ -61,6 +61,16 @@ class ComposePolicyTest(unittest.TestCase):
                             self.assertTrue(source.is_relative_to("/srv/homelab"), str(source))
                         if name == "jellyfin" and volume["target"].startswith("/media/"):
                             self.assertTrue(volume.get("read_only"), "Jellyfin media must remain read-only")
+
+    def test_prowlarr_private_indexer_service(self):
+        model = self.models["services/prowlarr/compose.yml"]
+        service = model["services"]["prowlarr"]
+        self.assertEqual(set(service["networks"]), {"homelab"})
+        self.assertTrue(model["networks"]["homelab"]["external"])
+        self.assertEqual(len(service["volumes"]), 1)
+        self.assertEqual(service["volumes"][0]["source"], "/srv/homelab/appdata/prowlarr")
+        self.assertEqual(service["volumes"][0]["target"], "/config")
+        self.assertIn("healthcheck", service)
 
     def test_monitoring_agent_profile(self):
         model = self.models["services/monitoring/compose.yml"]

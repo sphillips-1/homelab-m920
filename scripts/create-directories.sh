@@ -18,6 +18,7 @@ mkdir -p \
     "${APPDATA_ROOT}/audiobookshelf" \
     "${APPDATA_ROOT}/audiobookshelf/metadata" \
     "${APPDATA_ROOT}/calibre-web" \
+    "${APPDATA_ROOT}/prowlarr" \
     "${APPDATA_ROOT}/cloudflared" \
     "${APPDATA_ROOT}/authentik/postgresql" \
     "${APPDATA_ROOT}/authentik/data" \

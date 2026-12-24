@@ -40,6 +40,7 @@ for container in \
     audiobookshelf \
     audiobookshelf-gateway \
     calibre-web \
+    prowlarr \
     readest-db \
     readest-auth \
     readest-rest \
