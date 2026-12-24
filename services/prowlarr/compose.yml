@@ -1,0 +1,25 @@
+services:
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:3.2.1.5871-ls174
+    container_name: prowlarr
+    restart: unless-stopped
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/New_York
+    ports:
+      - "127.0.0.1:9696:9696"
+    volumes:
+      - /srv/homelab/appdata/prowlarr:/config
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:9696/ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 60s
+    networks:
+      - homelab
+
+networks:
+  homelab:
+    external: true
