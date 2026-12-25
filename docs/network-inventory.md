@@ -10,6 +10,8 @@ Use this document as the reference for homelab LAN addresses. These are document
 | M920 Services | Container health and host uptime | DHCP (`192.168.4.56` verified by MAC 2026-12-22) | Provisioned devices accept LAN OTA on UDP 3232. |
 | Rowanvale | Waveshare King 1.46 Codex display | DHCP (observed `192.168.4.34` on 2026-12-21) | MAC `80:45:6b:33:89:94`, UDP 42146 usage, UDP 3232 ArduinoOTA |
 
+Goblin Village pet network identity and deployment are managed by [GoblinPet](https://github.com/sphillips-1/GoblinPet), not by this inventory. The former CYD Cat/Ant boards below are now independent homelab dashboards.
+
 ## CYD hardware MACs
 
 | Board | Factory MAC | Verification |

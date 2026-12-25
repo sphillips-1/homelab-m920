@@ -7,7 +7,7 @@
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include "../../cyd-ota/ota.h"
-#include "../../esp32-monitor/src/health.h"
+#include "health.h"
 
 struct BoardProfile {
   const char *serialTitle;

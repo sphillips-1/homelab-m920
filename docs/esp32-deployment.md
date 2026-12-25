@@ -3,16 +3,14 @@
 The existing `self-hosted`, `linux`, `x64`, `m920` runner flashes the
 connected display over USB or updates a provisioned CYD over Wi-Fi.
 GitHub-hosted runners build and test the
-[Waveshare Shelf Goblin](../hardware/esp32-monitor/README.md) and
-[CYD M920Q status display](../hardware/cyd-status/README.md).
+[CYD M920Q status displays](../hardware/cyd-status/README.md).
+
+Goblin pet devices are maintained in [GoblinPet](https://github.com/sphillips-1/GoblinPet). Do not flash them through this repository.
 
 ## Run a deployment
 
-Firmware and deployment changes pushed to main deploy the Waveshare by
-default. Pushes that change the CYD status project without changing the
-monitor project deploy the CYD. To deploy manually, open the **ESP32 firmware** workflow
-in GitHub Actions, select **Run workflow** on **main**, and choose
-`waveshare-s3-touch-169`, `cyd` (M920 Services), `cyd-ant` (M920 Vitals)
+Only a Services-specific firmware change pushed to main can deploy automatically. Shared dashboard firmware or tooling changes require manual dispatch. To deploy manually, open the **ESP32 firmware** workflow in GitHub Actions, select **Run workflow** on **main**, and choose
+`cyd` (M920 Services), `cyd-ant` (M920 Vitals)
 or `cyd-cat` (M920 Storage). With `auto`, Vitals or Storage uses OTA when its own
 host variable is set and USB otherwise. Check the [MAC and lease](network-inventory.md)
 before choosing a target. Pull requests build and package firmware. Deployment uses the existing `infrastructure`
@@ -101,24 +99,13 @@ release to open that board's Wi-Fi setup.
 
 | Target | USB device link | MAC | Flash |
 | --- | --- | --- | --- |
-| Waveshare ESP32-S3 (observed November 15, 2026) | `usb-Espressif_USB_JTAG_serial_debug_unit_28:84:85:55:4C:1C-if00` | `28:84:85:55:4c:1c` | 16 MB |
 | M920 Services | `by-path/pci-0000:00:14.0-usb-0:5:1.0-port0` | `48:9d:31:c0:27:5c` | 4 MB |
 
-To replace a board, set the repository variables `WAVESHARE_SERIAL_DEVICE`
-and `WAVESHARE_MAC` for the Waveshare or `ESP32_SERIAL_DEVICE` and
-`ESP32_MAC` for the CYD. For CYDs use the full `/dev/serial/by-path/...` path because the three UARTs share an ID. For the Waveshare use the full
-`/dev/serial/by-id/...` path. The flasher checks the chip and MAC before
-backing up or writing.
-
-Both targets use a network-disabled Docker flasher with esptool 5.6.0. The
-CYD receives its USB UART device directly. The Waveshare uses its stable
-by-id link through a read-only host device mount with a device cgroup rule
-limited to ACM serial devices. The link follows the same USB identity if
-Linux changes its tty number during a reset.
+To replace a board, set `ESP32_SERIAL_DEVICE` and `ESP32_MAC` for M920 Services. For CYDs use the full `/dev/serial/by-path/...` path because the three UARTs share an ID. The flasher checks the chip and MAC before backing up or writing. The isolated Docker flasher receives only the selected USB UART device.
 
 ## Preservation and recovery
 
-Before every flash, the job reads the complete device flash (16 MB for Waveshare, 4 MB for CYD) to:
+Before every flash, the job reads the complete device flash (4 MB for CYD) to:
 
 `/srv/homelab/backups/esp32/<UTC timestamp>-<commit>/previous-flash.bin`
 
@@ -129,12 +116,7 @@ does not delete old backups. Each uses approximately the size of the device flas
 `deployment.json` records the backup checksum, target manifest and result.
 
 Writes cover the bootloader, partition table, OTA boot selector and app0 only.
-The NVS range `0x9000–0xDFFF` is preserved on both boards. This includes the
-Waveshare Goblin's XP and touch calibration and the CYD status display's
-Wi-Fi credentials. The Waveshare's current form is derived from its saved XP.
-The job verifies the written images and checks serial output for known crash
-markers. The Waveshare reports that its firmware loop is running, and the CYD
-reports ROM boot entry. Physical screen and touch checks are done at the device.
+The NVS range `0x9000–0xDFFF` is preserved, including the CYD Wi-Fi credentials. The job verifies the written images and checks serial output for known crash markers and ROM boot entry. Physical screen checks are done at the device.
 
 On a flash, verification or boot-check failure, the job attempts to restore and
 verify the full pre-flash image, then still fails the Actions run. The record

@@ -19,7 +19,7 @@ Maintain LAN addresses in the [network inventory](network-inventory.md).
 
 Sources: [repository overview](../README.md),
 [network inventory](network-inventory.md), and
-[display firmware guide](../hardware/esp32-monitor/README.md).
+[display firmware guide](../hardware/cyd-status/README.md).
 The display's COM3 reference is a historical flashing port, not a permanent
 device identifier.
 
@@ -144,7 +144,7 @@ are recorded. Before making a fitted case, record:
 | Antenna location and rear component keep-outs | Clear space around the antenna and electronics |
 
 Retain power/programming access, avoid clamping the display glass, and leave
-space for cable strain relief. See the [firmware guide](../hardware/esp32-monitor/README.md)
+space for cable strain relief. See the [firmware guide](../hardware/cyd-status/README.md)
 for the verified board identity and button behavior. Mechanical values remain
 unconfirmed until measured on this dual-USB unit.
 
