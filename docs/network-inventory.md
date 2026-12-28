@@ -51,5 +51,4 @@ Dedicated deployment keys and Actions credentials were pending at handoff.
 - Check interval: one minute.
 - Discord webhook: configured privately on M920Q; keep the URL outside Git.
 
-The [M920 monitor](../services/pihole-monitor/README.md) checks Pi-hole 1 only.
-Delivery uses independent DNS. Check Pi-hole 2 separately.
+The [M920 monitors](../services/pihole-monitor/README.md) check Pi-hole 1 and Pi-hole 2 independently. Delivery uses independent DNS.

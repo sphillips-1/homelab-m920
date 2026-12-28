@@ -246,8 +246,11 @@ bash "${REPO_DIR}/scripts/install-torrent-boot-recovery.sh"
 bash "${REPO_DIR}/scripts/recover-torrent-stack.sh"
 deploy_monitoring
 if [[ -s /srv/homelab/appdata/monitoring/pihole/discord-webhook.url ]]; then
-    deploy_service "pihole-monitor"
-    docker compose -f "${SERVICES_DIR}/pihole-monitor/compose.yml" restart pihole-monitor
+    webhook=/srv/homelab/appdata/monitoring/pihole/discord-webhook.url
+    install -d -m 0700 -o "$(stat -c %u "${webhook}")" -g "$(stat -c %g "${webhook}")" \
+        /srv/homelab/appdata/monitoring/pihole2/state
+    # Refresh file bind mounts after Git updates or webhook rotation.
+    docker compose -f "${SERVICES_DIR}/pihole-monitor/compose.yml" up -d --force-recreate --remove-orphans
 fi
 log "Reconciling Beszel native Authentik SSO"
 python3 "${REPO_DIR}/scripts/configure-beszel-sso.py"

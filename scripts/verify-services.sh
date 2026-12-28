@@ -72,6 +72,7 @@ fi
 
 if [[ -s /srv/homelab/appdata/monitoring/pihole/discord-webhook.url ]]; then
     wait_for_container pihole-monitor
+    wait_for_container pihole2-monitor
 fi
 
 if [[ -f /opt/homelab/services/lan-proxy/.env ]]; then
