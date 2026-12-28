@@ -27,11 +27,13 @@ It does not install the manufacturer audio kernel driver or alter boot settings.
 The service starts only when the SPI device exists. An absent SPI device causes
 the deployment to report that maintenance is required.
 
-The runner needs trusted SSH access to Pi-hole 1 and passwordless sudo for the
-installation. Configure `PIHOLE1_SSH_USER` as a repository variable if the user
-differs from `sean`. The optional Actions secrets `PIHOLE1_SSH_PRIVATE_KEY` and
+The runner needs trusted SSH access to Pi-hole 1 and sudo for the installation.
+Configure `PIHOLE1_SSH_USER` as a repository variable if the user differs from
+`admin`. The optional Actions secrets `PIHOLE1_SSH_PRIVATE_KEY` and
 `PIHOLE1_SSH_KNOWN_HOSTS` supply a dedicated private key and a verified host-key
 entry. Without them the runner's existing SSH identity and known hosts are used.
+If sudo requires a password, store it in the protected `infrastructure`
+environment secret `PIHOLE1_SUDO_PASSWORD`.
 Verify the host key independently before adding it. Never commit credentials.
 
 After deployment, check `systemctl status whisplay-pihole` and
