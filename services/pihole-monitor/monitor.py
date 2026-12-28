@@ -13,6 +13,7 @@ import urllib.request
 DATA = Path(os.getenv('STATE_DIR', '/data'))
 WEBHOOK = Path(os.getenv('WEBHOOK_FILE', '/run/secrets/discord-webhook.url'))
 DNS_SERVER = os.getenv('PIHOLE_IP', '192.168.4.75')
+DNS_NAME = os.getenv('PIHOLE_NAME', 'Pi-hole 1')
 INTERVAL = int(os.getenv('CHECK_INTERVAL', '60'))
 THRESHOLD = int(os.getenv('FAILURE_THRESHOLD', '3'))
 
@@ -50,10 +51,10 @@ def step(state, healthy, send=notify):
     state['failures'] = 0 if healthy else min(state.get('failures', 0) + 1, THRESHOLD)
     notified = state.get('outage_notified', False)
     if not healthy and state['failures'] >= THRESHOLD and not notified:
-        send(f'🔴 Pi-hole DNS outage: {DNS_SERVER} failed {THRESHOLD} consecutive checks from M920Q.')
+        send(f'🔴 {DNS_NAME} DNS outage: {DNS_SERVER} failed {THRESHOLD} consecutive checks from M920Q.')
         state['outage_notified'] = True
     elif healthy and notified:
-        send(f'🟢 Pi-hole DNS recovered: {DNS_SERVER} is answering DNS queries from M920Q.')
+        send(f'🟢 {DNS_NAME} DNS recovered: {DNS_SERVER} is answering DNS queries from M920Q.')
         state['outage_notified'] = False
     return state
 
@@ -82,8 +83,8 @@ def main():
         print('DNS check: ' + ('healthy' if healthy else 'failed'), flush=True)
         raise SystemExit(0 if healthy else 1)
     if args.test_notifications:
-        notify('🧪 TEST: Simulated Pi-hole DNS outage. The live DNS service has not been interrupted.')
-        notify('🧪 TEST: Simulated Pi-hole DNS recovery. Discord notification delivery is working.')
+        notify(f'🧪 TEST: Simulated {DNS_NAME} DNS outage. The live DNS service has not been interrupted.')
+        notify(f'🧪 TEST: Simulated {DNS_NAME} DNS recovery. Discord notification delivery is working.')
         print('Outage and recovery test messages delivered.', flush=True)
         return
     if INTERVAL < 1 or THRESHOLD < 1:

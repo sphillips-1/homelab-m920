@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('monitor', Path(__file__).resolve().parents[1] / 'services/pihole-monitor/monitor.py')
 monitor = importlib.util.module_from_spec(spec)
@@ -8,6 +9,18 @@ spec.loader.exec_module(monitor)
 
 
 class TransitionTests(unittest.TestCase):
+    def test_second_server_identified_and_state_independent(self):
+        primary, secondary, messages = {}, {}, []
+        with patch.object(monitor, 'DNS_NAME', 'Pi-hole 2'), patch.object(monitor, 'DNS_SERVER', '192.168.4.44'):
+            for _ in range(monitor.THRESHOLD):
+                monitor.step(secondary, False, messages.append)
+                monitor.step(primary, True, messages.append)
+            self.assertEqual(len(messages), 1)
+            self.assertIn('Pi-hole 2 DNS outage: 192.168.4.44', messages[0])
+            self.assertFalse(primary.get('outage_notified', False))
+            monitor.step(secondary, True, messages.append)
+            self.assertIn('Pi-hole 2 DNS recovered: 192.168.4.44', messages[1])
+
     def test_threshold_no_duplicates_and_recovery(self):
         state, messages = {}, []
         for _ in range(2):
