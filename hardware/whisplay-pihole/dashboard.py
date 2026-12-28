@@ -1,12 +1,17 @@
 """Local Whisplay DNS dashboard. No credentials or query history are collected."""
 import argparse
+import io
+import math
 import os
+import re
 import secrets
 import signal
 import socket
 import struct
+import subprocess
 import threading
 import time
+import wave
 from pathlib import Path
 
 
@@ -44,7 +49,40 @@ def read_uptime():
         return 'Unavailable'
 
 
-def render(page, results):
+def test_tone():
+    rate, duration = 48000, 0.35
+    count = int(rate * duration)
+    frames = bytearray()
+    for i in range(count):
+        envelope = min(1, i / 1200, (count - 1 - i) / 1200)
+        sample = int(32767 * 0.3 * envelope * math.sin(2 * math.pi * 660 * i / rate))
+        frames.extend(struct.pack('<hh', sample, sample))
+    output = io.BytesIO()
+    with wave.open(output, 'wb') as wav:
+        wav.setnchannels(2)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(frames)
+    return output.getvalue()
+
+
+def play_test_tone():
+    """Set only the Whisplay speaker control and play a short quiet tone."""
+    try:
+        mixer = subprocess.run(['amixer', '-c', 'whisplaysound', 'cset', 'name=speaker', '20'],
+                               capture_output=True, text=True, timeout=5, check=True)
+        match = re.search(r': values=(\d+)', mixer.stdout)
+        if not match or int(match.group(1)) > 20:
+            return 'Speaker level unverified'
+        subprocess.run(['aplay', '-q', '-D', 'plughw:whisplaysound,0', '-t', 'wav'],
+                       input=test_tone(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                       timeout=8, check=True)
+        return f'Tone played: {match.group(1)}%'
+    except (OSError, subprocess.SubprocessError):
+        return 'Audio unavailable'
+
+
+def render(page, results, audio_status='Press to test audio'):
     from PIL import Image, ImageDraw, ImageFont
 
     image = Image.new('RGB', (240, 280), '#101820')
@@ -76,7 +114,8 @@ def render(page, results):
             draw.text((12, y), title, font=font(14), fill='#91b8cf')
             draw.text((12, y + 20), value, font=font(18, True), fill='#ffffff')
     draw.line((12, 240, 228, 240), fill='#304659')
-    draw.text((12, 248), 'Press to switch view', font=font(14), fill='#91b8cf')
+    draw.text((12, 242), 'Press: view + tone', font=font(13), fill='#91b8cf')
+    draw.text((12, 260), audio_status, font=font(12), fill='#91b8cf')
     return image
 
 
@@ -111,6 +150,9 @@ def main():
     from whisplay import WhisplayBoard
     stopped = threading.Event()
     changed = threading.Event()
+    tone_requested = threading.Event()
+    refresh = threading.Event()
+    audio_status = ['Press to test audio']
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())
     signal.signal(signal.SIGINT, lambda *_: stopped.set())
     board = WhisplayBoard()
@@ -123,8 +165,17 @@ def main():
             if now - last_press[0] >= 0.3:
                 last_press[0] = now
                 changed.set()
+                tone_requested.set()
+
+        def audio_worker():
+            while not stopped.is_set():
+                if tone_requested.wait(0.2):
+                    tone_requested.clear()
+                    audio_status[0] = play_test_tone()
+                    refresh.set()
 
         board.on_button_press(on_press)
+        threading.Thread(target=audio_worker, daemon=True).start()
         page = 0
         results = [('Local', None), ('Pi-hole 2', None)]
         next_probe = 0.0
@@ -136,19 +187,23 @@ def main():
                 changed.clear()
                 page = 1 - page
                 redraw = True
+            if refresh.is_set():
+                refresh.clear()
+                redraw = True
             if now >= next_probe:
                 results = [('Local', dns_probe('127.0.0.1')),
                            ('Pi-hole 2', dns_probe(os.getenv('SECONDARY_DNS', '192.168.4.44')))]
                 next_probe = time.monotonic() + 15
                 redraw = True
             if redraw:
-                board.draw_image(0, 0, 240, 280, rgb565(render(page, results)))
+                board.draw_image(0, 0, 240, 280, rgb565(render(page, results, audio_status[0])))
                 if not ready:
                     notify_ready()
                     ready = True
                 redraw = False
             stopped.wait(0.1)
     finally:
+        stopped.set()
         board.cleanup()
 
 
