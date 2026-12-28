@@ -38,5 +38,21 @@ class DnsProbeTest(unittest.TestCase):
         self.assertIsNone(self.probe(error=TimeoutError()))
 
 
+class ReadinessTest(unittest.TestCase):
+    def test_notifies_after_draw(self):
+        sock = MagicMock()
+        sock.__enter__.return_value = sock
+        with patch.dict(dashboard.os.environ, {'NOTIFY_SOCKET': '/run/notify'}), \
+             patch.object(dashboard.socket, 'AF_UNIX', 1, create=True), \
+             patch.object(dashboard.socket, 'socket', return_value=sock):
+            dashboard.notify_ready()
+        sock.connect.assert_called_once_with('/run/notify')
+        sock.sendall.assert_called_once_with(b'READY=1\nSTATUS=First Whisplay frame drawn')
+
+    def test_manual_run_needs_no_systemd(self):
+        with patch.dict(dashboard.os.environ, {}, clear=True):
+            dashboard.notify_ready()
+
+
 if __name__ == '__main__':
     unittest.main()
