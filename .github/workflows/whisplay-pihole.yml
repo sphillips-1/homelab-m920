@@ -6,11 +6,13 @@ on:
     paths:
       - hardware/whisplay-pihole/**
       - tests/test_whisplay_pihole.py
+      - tests/test_whisplay_receiver.py
       - .github/workflows/whisplay-pihole.yml
   pull_request:
     paths:
       - hardware/whisplay-pihole/**
       - tests/test_whisplay_pihole.py
+      - tests/test_whisplay_receiver.py
       - .github/workflows/whisplay-pihole.yml
   workflow_dispatch:
 
@@ -30,7 +32,9 @@ jobs:
         run: |
           python3 -m py_compile hardware/whisplay-pihole/dashboard.py
           bash -n hardware/whisplay-pihole/install.sh
+          bash -n hardware/whisplay-pihole/bootstrap-sudo.sh
           python3 -B tests/test_whisplay_pihole.py
+          python3 -B tests/test_whisplay_receiver.py
 
   deploy:
     needs: validate
@@ -53,7 +57,6 @@ jobs:
           PIHOLE1_SSH_USER: ${{ vars.PIHOLE1_SSH_USER || 'admin' }}
           PIHOLE1_SSH_PRIVATE_KEY: ${{ secrets.PIHOLE1_SSH_PRIVATE_KEY }}
           PIHOLE1_SSH_KNOWN_HOSTS: ${{ secrets.PIHOLE1_SSH_KNOWN_HOSTS }}
-          PIHOLE1_SUDO_PASSWORD: ${{ secrets.PIHOLE1_SUDO_PASSWORD }}
         run: |
           set -euo pipefail
           [[ "$PIHOLE1_SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo 'Invalid SSH user.' >&2; exit 1; }
@@ -78,18 +81,8 @@ jobs:
             options+=(-o "UserKnownHostsFile=$scratch/known_hosts")
           fi
           target="$PIHOLE1_SSH_USER@192.168.4.75"
-          ssh "${options[@]}" "$target" 'true' || {
-            echo 'Pi-hole 1 requires a trusted SSH host key and an authorized SSH identity. See the POC README.' >&2
-            exit 1
-          }
           mkdir "$scratch/package"
           cp hardware/whisplay-pihole/{dashboard.py,install.sh,whisplay-pihole.service} "$scratch/package/"
           cp vendor-whisplay/runtime/whisplay.py vendor-whisplay/LICENSE "$scratch/package/"
-          install_command='sudo -n bash -c '\''set -eu; d=$(mktemp -d); trap "rm -rf -- \"$d\"" EXIT; tar -xf - -C "$d"; bash "$d/install.sh"'\'''
-          if [[ -n "$PIHOLE1_SUDO_PASSWORD" ]]; then
-            remote_auth='set -e; IFS= read -r pw; printf "%s\n" "$pw" | sudo -S -p "" -v; unset pw;'
-            { printf '%s\n' "$PIHOLE1_SUDO_PASSWORD"; tar -C "$scratch/package" -cf - .; } |
-              ssh "${options[@]}" "$target" "$remote_auth $install_command; result=\$?; exit \"\$result\""
-          else
-            tar -C "$scratch/package" -cf - . | ssh "${options[@]}" "$target" "$install_command"
-          fi
+          tar -C "$scratch/package" -cf - dashboard.py install.sh whisplay-pihole.service whisplay.py LICENSE |
+            ssh "${options[@]}" "$target" '/usr/bin/sudo -n /usr/local/sbin/whisplay-pihole-receive'
