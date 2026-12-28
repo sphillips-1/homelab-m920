@@ -64,6 +64,12 @@ jobs:
           if [[ -n "$PIHOLE1_SSH_PRIVATE_KEY" ]]; then
             printf '%s\n' "$PIHOLE1_SSH_PRIVATE_KEY" >"$scratch/key"
             chmod 600 "$scratch/key"
+            ssh-keygen -y -P '' -f "$scratch/key" >"$scratch/key.pub"
+            fingerprint=$(ssh-keygen -lf "$scratch/key.pub" | awk '{print $2}')
+            echo "Deployment public key fingerprint: $fingerprint"
+            [[ "$fingerprint" == 'SHA256:m/okwhOltS/J5v0pudlXsQ1SDfJ4UAP5pcKF1IZ4iNI' ]] || {
+              echo 'Deployment key does not match the authorized public key.' >&2; exit 1;
+            }
             options+=(-i "$scratch/key" -o IdentitiesOnly=yes)
           fi
           if [[ -n "$PIHOLE1_SSH_KNOWN_HOSTS" ]]; then
