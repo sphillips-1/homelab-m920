@@ -89,6 +89,17 @@ def rgb565(image):
     return Image.merge('LA', (high, low)).tobytes()
 
 
+def notify_ready():
+    address = os.getenv('NOTIFY_SOCKET')
+    if not address:
+        return
+    if address.startswith('@'):
+        address = '\0' + address[1:]
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        sock.connect(address)
+        sock.sendall(b'READY=1\nSTATUS=First Whisplay frame drawn')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--preview', metavar='PNG', help='Render a sample without accessing GPIO')
@@ -118,6 +129,7 @@ def main():
         results = [('Local', None), ('Pi-hole 2', None)]
         next_probe = 0.0
         redraw = True
+        ready = False
         while not stopped.is_set():
             now = time.monotonic()
             if changed.is_set():
@@ -131,6 +143,9 @@ def main():
                 redraw = True
             if redraw:
                 board.draw_image(0, 0, 240, 280, rgb565(render(page, results)))
+                if not ready:
+                    notify_ready()
+                    ready = True
                 redraw = False
             stopped.wait(0.1)
     finally:

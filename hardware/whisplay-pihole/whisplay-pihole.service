@@ -4,7 +4,9 @@ After=network-online.target pihole-FTL.service
 ConditionPathExists=/dev/spidev0.0
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=main
+TimeoutStartSec=45
 ExecStart=/usr/bin/python3 -B /opt/homelab/whisplay-pihole/dashboard.py
 Restart=on-failure
 RestartSec=10
