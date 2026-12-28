@@ -20,6 +20,10 @@ on:
         description: Enable SPI and reboot Pi-hole 1 if required (approved maintenance only)
         type: boolean
         default: false
+      audio_probe:
+        description: Run a read-only audio device and mixer probe
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,6 +42,7 @@ jobs:
           python3 -m py_compile hardware/whisplay-pihole/dashboard.py
           bash -n hardware/whisplay-pihole/install.sh
           bash -n hardware/whisplay-pihole/bootstrap-sudo.sh
+          bash -n hardware/whisplay-pihole/audio-probe.sh
           python3 -B tests/test_whisplay_pihole.py
           python3 -B tests/test_whisplay_receiver.py
 
@@ -63,6 +68,7 @@ jobs:
           PIHOLE1_SSH_PRIVATE_KEY: ${{ secrets.PIHOLE1_SSH_PRIVATE_KEY }}
           PIHOLE1_SSH_KNOWN_HOSTS: ${{ secrets.PIHOLE1_SSH_KNOWN_HOSTS }}
           WHISPLAY_REBOOT_FOR_SPI: ${{ inputs.reboot_for_spi || false }}
+          WHISPLAY_AUDIO_PROBE: ${{ inputs.audio_probe || false }}
         run: |
           set -euo pipefail
           [[ "$PIHOLE1_SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo 'Invalid SSH user.' >&2; exit 1; }
@@ -89,6 +95,10 @@ jobs:
           target="$PIHOLE1_SSH_USER@192.168.4.75"
           mkdir "$scratch/package"
           cp hardware/whisplay-pihole/{dashboard.py,install.sh,whisplay-pihole.service} "$scratch/package/"
+          if [[ "$WHISPLAY_AUDIO_PROBE" == true ]]; then
+            [[ "$WHISPLAY_REBOOT_FOR_SPI" != true ]] || { echo 'Probe and reboot options are mutually exclusive.' >&2; exit 1; }
+            cp hardware/whisplay-pihole/audio-probe.sh "$scratch/package/install.sh"
+          fi
           if [[ "$WHISPLAY_REBOOT_FOR_SPI" == true ]]; then
             { printf 'export WHISPLAY_REBOOT_FOR_SPI=1\n'; cat "$scratch/package/install.sh"; } >"$scratch/install-enabled.sh"
             mv "$scratch/install-enabled.sh" "$scratch/package/install.sh"
