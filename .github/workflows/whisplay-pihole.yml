@@ -15,6 +15,11 @@ on:
       - tests/test_whisplay_receiver.py
       - .github/workflows/whisplay-pihole.yml
   workflow_dispatch:
+    inputs:
+      reboot_for_spi:
+        description: Enable SPI and reboot Pi-hole 1 if required (approved maintenance only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,6 +62,7 @@ jobs:
           PIHOLE1_SSH_USER: ${{ vars.PIHOLE1_SSH_USER || 'admin' }}
           PIHOLE1_SSH_PRIVATE_KEY: ${{ secrets.PIHOLE1_SSH_PRIVATE_KEY }}
           PIHOLE1_SSH_KNOWN_HOSTS: ${{ secrets.PIHOLE1_SSH_KNOWN_HOSTS }}
+          WHISPLAY_REBOOT_FOR_SPI: ${{ inputs.reboot_for_spi || false }}
         run: |
           set -euo pipefail
           [[ "$PIHOLE1_SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo 'Invalid SSH user.' >&2; exit 1; }
@@ -83,6 +89,10 @@ jobs:
           target="$PIHOLE1_SSH_USER@192.168.4.75"
           mkdir "$scratch/package"
           cp hardware/whisplay-pihole/{dashboard.py,install.sh,whisplay-pihole.service} "$scratch/package/"
+          if [[ "$WHISPLAY_REBOOT_FOR_SPI" == true ]]; then
+            { printf 'export WHISPLAY_REBOOT_FOR_SPI=1\n'; cat "$scratch/package/install.sh"; } >"$scratch/install-enabled.sh"
+            mv "$scratch/install-enabled.sh" "$scratch/package/install.sh"
+          fi
           cp vendor-whisplay/runtime/whisplay.py vendor-whisplay/LICENSE "$scratch/package/"
           tar -C "$scratch/package" -cf - dashboard.py install.sh whisplay-pihole.service whisplay.py LICENSE |
             ssh "${options[@]}" "$target" '/usr/bin/sudo -n /usr/local/sbin/whisplay-pihole-receive'

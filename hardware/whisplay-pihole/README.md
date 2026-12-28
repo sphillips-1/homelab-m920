@@ -15,7 +15,9 @@ contacts before powering it back up. The Whisplay button faces the Pi's USB
 ports. The existing enclosure may need modification. Keep Pi-hole 2 available
 for DNS during physical work. The dashboard requires SPI device
 `/dev/spidev0.0`. If SPI is disabled, enable it in a planned maintenance window
-and reboot manually. The deployment never reboots the Pi or changes DNS settings.
+and reboot during an approved maintenance window. The workflow's manual
+`reboot_for_spi` option enables SPI and schedules a reboot after checking the
+secondary resolver. Normal deployments never reboot the Pi or change DNS settings.
 
 ## Deployment
 
@@ -25,7 +27,8 @@ manual run from `main`. It copies the pinned manufacturer Python driver and its
 license, installs missing OS packages, and enables the dedicated systemd unit.
 It does not install the manufacturer audio kernel driver or alter boot settings.
 The service starts only when the SPI device exists. An absent SPI device causes
-the deployment to report that maintenance is required.
+normal deployments to report that maintenance is required. After an approved
+SPI reboot, run the workflow again with the default options to verify startup.
 
 The runner needs trusted SSH access to Pi-hole 1 and the dedicated receiver.
 Configure `PIHOLE1_SSH_USER` as a repository variable if the user differs from
