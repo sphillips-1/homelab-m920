@@ -27,13 +27,18 @@ It does not install the manufacturer audio kernel driver or alter boot settings.
 The service starts only when the SPI device exists. An absent SPI device causes
 the deployment to report that maintenance is required.
 
-The runner needs trusted SSH access to Pi-hole 1 and sudo for the installation.
+The runner needs trusted SSH access to Pi-hole 1 and the dedicated receiver.
 Configure `PIHOLE1_SSH_USER` as a repository variable if the user differs from
 `admin`. The optional Actions secrets `PIHOLE1_SSH_PRIVATE_KEY` and
 `PIHOLE1_SSH_KNOWN_HOSTS` supply a dedicated private key and a verified host-key
 entry. Without them the runner's existing SSH identity and known hosts are used.
-If sudo requires a password, store it in the protected `infrastructure`
-environment secret `PIHOLE1_SUDO_PASSWORD`.
+The one-time `bootstrap-sudo.sh` setup installs the root-owned receiver and a
+sudoers entry for that exact command. It restricts the Actions key to the
+receiver. The receiver validates archive names and sizes before running the
+installer. The deployment key remains root-equivalent through its ability to
+install code. Bootstrap requires an interactive sudo prompt. No sudo password
+is stored in GitHub. Supply `HELPER_BASE64` as the base64-encoded contents of
+`receive-deployment.py` when invoking the bootstrap script as `admin` over SSH.
 Verify the host key independently before adding it. Never commit credentials.
 
 After deployment, check `systemctl status whisplay-pihole` and
