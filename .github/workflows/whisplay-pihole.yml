@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
       reboot_for_audio:
-        description: Reboot Pi-hole 1 after audio installation (approved maintenance only)
+        description: Reboot Pi-hole 1 with the installed audio driver (approved maintenance only)
         type: boolean
         default: false
 
@@ -52,6 +52,7 @@ jobs:
           bash -n hardware/whisplay-pihole/bootstrap-sudo.sh
           bash -n hardware/whisplay-pihole/audio-probe.sh
           bash -n hardware/whisplay-pihole/audio-install.sh
+          bash -n hardware/whisplay-pihole/audio-reboot.sh
           python3 -B tests/test_whisplay_pihole.py
           python3 -B tests/test_whisplay_receiver.py
 
@@ -106,8 +107,8 @@ jobs:
           target="$PIHOLE1_SSH_USER@192.168.4.75"
           mkdir "$scratch/package"
           cp hardware/whisplay-pihole/{dashboard.py,install.sh,whisplay-pihole.service} "$scratch/package/"
-          if [[ "$WHISPLAY_REBOOT_AUDIO" == true && "$WHISPLAY_INSTALL_AUDIO" != true ]]; then
-            echo 'Audio reboot requires audio installation.' >&2; exit 1
+          if [[ "$WHISPLAY_REBOOT_AUDIO" == true && ( "$WHISPLAY_AUDIO_PROBE" == true || "$WHISPLAY_REBOOT_FOR_SPI" == true ) ]]; then
+            echo 'Audio reboot cannot be combined with probe or SPI reboot.' >&2; exit 1
           fi
           if [[ "$WHISPLAY_INSTALL_AUDIO" == true ]]; then
             [[ "$WHISPLAY_AUDIO_PROBE" != true && "$WHISPLAY_REBOOT_FOR_SPI" != true ]] || {
@@ -123,24 +124,6 @@ jobs:
               base64 -w0 "$scratch/audio.tar.gz"
               printf '\nAUDIO_BUNDLE\nbash "$work/audio-install.sh" "$work/src"\n'
               cat "$scratch/package/install.sh"
-              if [[ "$WHISPLAY_REBOOT_AUDIO" == true ]]; then
-                printf '\npython3 - <<'\''PY'\''\n'
-                cat <<'PY'
-          import secrets, socket, struct
-          ident = secrets.randbelow(65536)
-          query = struct.pack('!6H', ident, 0x100, 1, 0, 0, 0) + b'\x07example\x03com\x00' + struct.pack('!2H', 1, 1)
-          with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-              sock.settimeout(5)
-              sock.connect(('192.168.4.44', 53))
-              sock.send(query)
-              reply = sock.recv(4096)
-          rid, flags, questions, answers, _, _ = struct.unpack('!6H', reply[:12])
-          if rid != ident or not flags & 0x8000 or flags & 0x20f or questions != 1 or not answers:
-              raise SystemExit('Secondary DNS unavailable; refusing reboot.')
-          print('Secondary DNS verified.')
-          PY
-                printf 'systemd-run --unit=whisplay-audio-reboot --on-active=30s /usr/bin/systemctl reboot\n'
-              fi
             } >"$scratch/install-audio.sh"
             mv "$scratch/install-audio.sh" "$scratch/package/install.sh"
           fi
@@ -151,6 +134,10 @@ jobs:
           if [[ "$WHISPLAY_REBOOT_FOR_SPI" == true ]]; then
             { printf 'export WHISPLAY_REBOOT_FOR_SPI=1\n'; cat "$scratch/package/install.sh"; } >"$scratch/install-enabled.sh"
             mv "$scratch/install-enabled.sh" "$scratch/package/install.sh"
+          fi
+          if [[ "$WHISPLAY_REBOOT_AUDIO" == true ]]; then
+            { cat "$scratch/package/install.sh"; printf '\n'; cat hardware/whisplay-pihole/audio-reboot.sh; } >"$scratch/install-reboot.sh"
+            mv "$scratch/install-reboot.sh" "$scratch/package/install.sh"
           fi
           cp vendor-whisplay/runtime/whisplay.py vendor-whisplay/LICENSE "$scratch/package/"
           tar -C "$scratch/package" -cf - dashboard.py install.sh whisplay-pihole.service whisplay.py LICENSE |
