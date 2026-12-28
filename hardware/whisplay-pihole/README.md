@@ -1,0 +1,48 @@
+# Whisplay Pi-hole dashboard
+
+This proof of concept uses the PiSugar Whisplay LCD and button on Pi-hole 1
+(`192.168.4.75`, Raspberry Pi Zero 2 W). The first view probes local DNS and
+Pi-hole 2 (`192.168.4.44`) every 15 seconds and shows response time or no answer.
+The button switches to a view with CPU temperature and uptime. The service
+collects no DNS history and does not record audio. Audio driver installation is
+outside this POC.
+
+## Hardware preparation
+
+Shut down the Pi and disconnect all power, including the X306 UPS battery,
+before fitting the HAT. Check header orientation, clearance and the X306 pogo
+contacts before powering it back up. The Whisplay button faces the Pi's USB
+ports. The existing enclosure may need modification. Keep Pi-hole 2 available
+for DNS during physical work. The dashboard requires SPI device
+`/dev/spidev0.0`. If SPI is disabled, enable it in a planned maintenance window
+and reboot manually. The deployment never reboots the Pi or changes DNS settings.
+
+## Deployment
+
+The **Whisplay Pi-hole dashboard** GitHub Actions workflow validates changes on
+pull requests and deploys on `main` through the M920 runner. It also supports a
+manual run from `main`. It copies the pinned manufacturer Python driver and its
+license, installs missing OS packages, and enables the dedicated systemd unit.
+It does not install the manufacturer audio kernel driver or alter boot settings.
+The service starts only when the SPI device exists. An absent SPI device causes
+the deployment to report that maintenance is required.
+
+The runner needs trusted SSH access to Pi-hole 1 and passwordless sudo for the
+installation. Configure `PIHOLE1_SSH_USER` as a repository variable if the user
+differs from `sean`. The optional Actions secrets `PIHOLE1_SSH_PRIVATE_KEY` and
+`PIHOLE1_SSH_KNOWN_HOSTS` supply a dedicated private key and a verified host-key
+entry. Without them the runner's existing SSH identity and known hosts are used.
+Verify the host key independently before adding it. Never commit credentials.
+
+After deployment, check `systemctl status whisplay-pihole` and
+`journalctl -u whisplay-pihole -n 50` on the Pi. Verify the LCD and button in
+person and confirm DNS still answers. The service can be disabled with
+`sudo systemctl disable --now whisplay-pihole` during maintenance. No Pi-hole
+configuration is changed by the service.
+
+The driver is pinned to
+[`7b78285`](https://github.com/PiSugar/Whisplay/tree/7b78285cc195ab9149f941b69067cb72014b20f6).
+The runtime directly owns the HAT GPIO and SPI, so do not run the vendor
+Whisplay daemon alongside it. A local preview can be generated with
+`python3 dashboard.py --preview /tmp/whisplay-preview.png` after installing
+Pillow.

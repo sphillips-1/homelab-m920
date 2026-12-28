@@ -1,0 +1,17 @@
+[Unit]
+Description=Whisplay Pi-hole status dashboard
+After=network-online.target pihole-FTL.service
+ConditionPathExists=/dev/spidev0.0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -B /opt/homelab/whisplay-pihole/dashboard.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

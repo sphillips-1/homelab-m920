@@ -1,0 +1,82 @@
+name: Whisplay Pi-hole dashboard
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - hardware/whisplay-pihole/**
+      - tests/test_whisplay_pihole.py
+      - .github/workflows/whisplay-pihole.yml
+  pull_request:
+    paths:
+      - hardware/whisplay-pihole/**
+      - tests/test_whisplay_pihole.py
+      - .github/workflows/whisplay-pihole.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: whisplay-pihole-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate dashboard and installer
+        run: |
+          python3 -m py_compile hardware/whisplay-pihole/dashboard.py
+          bash -n hardware/whisplay-pihole/install.sh
+          python3 -B tests/test_whisplay_pihole.py
+
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: [self-hosted, linux, x64, m920]
+    environment: infrastructure
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check out pinned manufacturer display driver
+        uses: actions/checkout@v5
+        with:
+          repository: PiSugar/Whisplay
+          ref: 7b78285cc195ab9149f941b69067cb72014b20f6
+          path: vendor-whisplay
+          persist-credentials: false
+      - name: Deploy dashboard to Pi-hole 1
+        shell: bash
+        env:
+          PIHOLE1_SSH_USER: ${{ vars.PIHOLE1_SSH_USER || 'sean' }}
+          PIHOLE1_SSH_PRIVATE_KEY: ${{ secrets.PIHOLE1_SSH_PRIVATE_KEY }}
+          PIHOLE1_SSH_KNOWN_HOSTS: ${{ secrets.PIHOLE1_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          [[ "$PIHOLE1_SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo 'Invalid SSH user.' >&2; exit 1; }
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          chmod 700 "$scratch"
+          options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10)
+          if [[ -n "$PIHOLE1_SSH_PRIVATE_KEY" ]]; then
+            printf '%s\n' "$PIHOLE1_SSH_PRIVATE_KEY" >"$scratch/key"
+            chmod 600 "$scratch/key"
+            options+=(-i "$scratch/key" -o IdentitiesOnly=yes)
+          fi
+          if [[ -n "$PIHOLE1_SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$PIHOLE1_SSH_KNOWN_HOSTS" >"$scratch/known_hosts"
+            chmod 600 "$scratch/known_hosts"
+            options+=(-o "UserKnownHostsFile=$scratch/known_hosts")
+          fi
+          target="$PIHOLE1_SSH_USER@192.168.4.75"
+          ssh "${options[@]}" "$target" 'sudo -n true' || {
+            echo 'Pi-hole 1 requires a trusted SSH host key, an authorized SSH identity, and noninteractive sudo. See the POC README.' >&2
+            exit 1
+          }
+          mkdir "$scratch/package"
+          cp hardware/whisplay-pihole/{dashboard.py,install.sh,whisplay-pihole.service} "$scratch/package/"
+          cp vendor-whisplay/runtime/whisplay.py vendor-whisplay/LICENSE "$scratch/package/"
+          tar -C "$scratch/package" -cf - . | ssh "${options[@]}" "$target" \
+            'sudo -n bash -c '\''set -eu; d=$(mktemp -d); trap "rm -rf -- \"$d\"" EXIT; tar -xf - -C "$d"; bash "$d/install.sh"'\'''
