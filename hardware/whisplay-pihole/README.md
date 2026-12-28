@@ -4,8 +4,9 @@ This proof of concept uses the PiSugar Whisplay LCD and button on Pi-hole 1
 (`192.168.4.75`, Raspberry Pi Zero 2 W). The first view probes local DNS and
 Pi-hole 2 (`192.168.4.44`) every 15 seconds and shows response time or no answer.
 The button switches to a view with CPU temperature and uptime. The service
-collects no DNS history and does not record audio. Audio driver installation is
-outside this POC.
+collects no DNS history and does not record audio. With audio installed, each
+button press also plays a 350 ms test tone and displays the speaker setting.
+Playback targets the Whisplay card at 20%.
 
 ## Hardware preparation
 
@@ -25,10 +26,20 @@ The **Whisplay Pi-hole dashboard** GitHub Actions workflow validates changes on
 pull requests and deploys on `main` through the M920 runner. It also supports a
 manual run from `main`. It copies the pinned manufacturer Python driver and its
 license, installs missing OS packages, and enables the dedicated systemd unit.
-It does not install the manufacturer audio kernel driver or alter boot settings.
+Normal deployments leave the audio driver and boot settings unchanged.
 The service starts only when the SPI device exists. An absent SPI device causes
 normal deployments to report that maintenance is required. After an approved
 SPI reboot, run the workflow again with the default options to verify startup.
+
+The manual `audio_probe` option reads ALSA device and mixer information.
+The `install_audio` option builds the pinned PiSugar machine driver, installs
+its overlay, and enables I2C and I2S in the boot configuration. It backs up
+the boot configuration and any existing driver files under
+`/var/backups/whisplay-pihole-audio`. The `reboot_for_audio` option schedules
+an approved reboot after checking Pi-hole 2 DNS. The installation avoids the
+vendor's automatic microphone warmup and leaves the system ALSA default alone.
+After reboot, run `audio_probe` and press the HAT button to verify audible output.
+Kernel upgrades may require reinstalling the driver for the running kernel.
 
 The runner needs trusted SSH access to Pi-hole 1 and the dedicated receiver.
 Configure `PIHOLE1_SSH_USER` as a repository variable if the user differs from

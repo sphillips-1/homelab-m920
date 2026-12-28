@@ -1,8 +1,10 @@
 import importlib.util
+import io
 from pathlib import Path
 import struct
 import unittest
 from unittest.mock import MagicMock, patch
+import wave
 
 spec = importlib.util.spec_from_file_location(
     'dashboard', Path(__file__).resolve().parents[1] / 'hardware/whisplay-pihole/dashboard.py')
@@ -52,6 +54,23 @@ class ReadinessTest(unittest.TestCase):
     def test_manual_run_needs_no_systemd(self):
         with patch.dict(dashboard.os.environ, {}, clear=True):
             dashboard.notify_ready()
+
+
+class AudioTest(unittest.TestCase):
+    def test_tone_is_short_stereo_wav(self):
+        with wave.open(io.BytesIO(dashboard.test_tone()), 'rb') as wav:
+            self.assertEqual(wav.getnchannels(), 2)
+            self.assertEqual(wav.getframerate(), 48000)
+            self.assertAlmostEqual(wav.getnframes() / 48000, 0.35, places=2)
+
+    def test_unverified_mixer_never_plays(self):
+        with patch.object(dashboard.subprocess, 'run', return_value=MagicMock(stdout=': values=80')) as run:
+            self.assertEqual(dashboard.play_test_tone(), 'Speaker level unverified')
+            self.assertEqual(run.call_count, 1)
+
+    def test_missing_audio_is_nonfatal(self):
+        with patch.object(dashboard.subprocess, 'run', side_effect=FileNotFoundError):
+            self.assertEqual(dashboard.play_test_tone(), 'Audio unavailable')
 
 
 if __name__ == '__main__':
