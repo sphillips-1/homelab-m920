@@ -19,7 +19,7 @@ x-video-mounts:
 services:
   holyarrs:
     container_name: holyarrs-holyarrs-1
-    image: holyarrs/holyarrs:1.4.20@sha256:6717a5ef3bfb69a9f8f5ad39eac4043d8a5b1f84bae919f7c2a61070aaf7312e
+    image: holyarrs/holyarrs:1.4.22@sha256:fd76b9af39151e561a491fe3796dd60a2f1bf0d11c0a8d87560bafad605d2deb
     restart: unless-stopped
     environment:
       PUID: "1000"
