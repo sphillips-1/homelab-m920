@@ -119,10 +119,19 @@ jobs:
             cp hardware/whisplay-pihole/audio-install.sh "$scratch/audio/"
             tar -C "$scratch/audio" -czf "$scratch/audio.tar.gz" .
             {
-              printf '#!/bin/bash\nset -euo pipefail\nwork=$(mktemp -d)\ntrap '\''rm -rf -- "$work"'\'' EXIT\n'
-              printf 'base64 -d <<'\''AUDIO_BUNDLE'\'' | tar -xz -C "$work"\n'
+              cat <<'AUDIO_HEADER'
+          #!/bin/bash
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          base64 -d <<'AUDIO_BUNDLE' | tar -xz -C "$work"
+          AUDIO_HEADER
               base64 -w0 "$scratch/audio.tar.gz"
-              printf '\nAUDIO_BUNDLE\nbash "$work/audio-install.sh" "$work/src"\n'
+              cat <<'AUDIO_FOOTER'
+          
+          AUDIO_BUNDLE
+          bash "$work/audio-install.sh" "$work/src"
+          AUDIO_FOOTER
               cat "$scratch/package/install.sh"
             } >"$scratch/install-audio.sh"
             mv "$scratch/install-audio.sh" "$scratch/package/install.sh"
