@@ -16,3 +16,8 @@ Replace the current entry when work changes hands. Include the date, goal, revis
 Based on 3a4b0c86. See the deployment runbook for GitHub permissions and
 Discord secret setup. Node tests and actionlint passed. After merge, run
 Upstream apps manually and verify PR creation, registry access and delivery.
+
+## Discord release notes
+
+New app PR notifications include review and release links plus a bounded
+preview. Five Node tests passed. Verify rendering on the next new app PR.

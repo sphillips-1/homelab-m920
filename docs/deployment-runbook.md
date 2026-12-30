@@ -103,3 +103,7 @@ A schema migration may require restoring matching data with the prior image.
 To onboard another numeric-tag image, extend the workflow matrix, the map in
 scripts/upstream-apps.cjs and the deployment filter in scripts/notify-app-update.cjs.
 Run node --test tests/upstream-apps.test.cjs and actionlint before merging.
+
+New Jellyfin, Audiobookshelf and HolyArrs PR alerts link directly to the PR
+and exact upstream tag. Discord shows up to 3,500 characters of the upstream
+release body when available. Existing PRs are not reannounced.

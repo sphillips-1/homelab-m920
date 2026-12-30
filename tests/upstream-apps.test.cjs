@@ -23,3 +23,30 @@ test('rejects ambiguous pins and unstable releases', () => {
   for (const release of [{tag_name:'2.0.0-rc1'}, {tag_name:'2.0.0', prerelease:true}, {tag_name:'2.0.0', draft:true}])
     assert.throws(() => plan(source, image, release))
 })
+
+const {payload} = require('../scripts/notify-app-update.cjs')
+const event = {RESULT:'success', PR_URL:'https://github.com/example/home/pull/61',
+  RELEASE_URL:'https://github.com/example/app/releases/tag/v2.0.0'}
+
+test('Discord places both links before upstream Markdown for all apps', () => {
+  for (const name of ['HolyArrs','Audiobookshelf','Jellyfin']) {
+    const APP = name.toLowerCase()
+    const notes = '### Changes\n@everyone\nPR_URL=untrusted'
+    const body = payload({...event, APP, UPDATE:APP + ' 1.0.0 → 2.0.0', RELEASE_PREVIEW:JSON.stringify(notes)})
+    assert.ok(body.content.includes(name + ' 1.0.0 → 2.0.0'))
+    assert.ok(body.content.includes('Review and merge PR #61](<' + event.PR_URL + '>)'))
+    assert.ok(body.content.includes('Full release notes](<' + event.RELEASE_URL + '>)'))
+    assert.equal(body.embeds[0].description, notes)
+    assert.deepEqual(body.allowed_mentions.parse, [])
+  }
+})
+
+test('empty, long and unchanged releases', () => {
+  const input = {...event, APP:'jellyfin', UPDATE:'jellyfin 1 → 2'}
+  assert.deepEqual(payload(input).embeds, [])
+  const long = payload({...input, RELEASE_PREVIEW:JSON.stringify('a'.repeat(5000))})
+  assert.ok(long.embeds[0].description.length <= 4096)
+  assert.match(long.embeds[0].description, /full release notes/)
+  assert.equal(payload({...input, PR_URL:''}), null)
+  assert.match(payload({...input, RESULT:'failure'}).content, /check failure/)
+})

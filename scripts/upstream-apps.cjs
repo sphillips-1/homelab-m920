@@ -59,6 +59,9 @@ function check(app, run = (cmd, ...args) => execFileSync(cmd, args, {encoding:'u
   const notes = 'https://github.com/' + repo + '/releases/tag/' + release.tag_name
   const url = run('gh','pr','create','--base','main','--head',branch,'--title',title,'--body',
     'Release notes: ' + notes + '\n\nCheck migrations, integration compatibility and a restorable backup before merging. Merge triggers Deploy. Close superseded updates.')
+  // JSON keeps multiline upstream Markdown in a single environment entry.
+  const preview = JSON.stringify((release.body || '').trim().slice(0, 3501))
+  fs.appendFileSync(process.env.GITHUB_ENV, 'RELEASE_URL=' + notes + '\nRELEASE_PREVIEW=' + preview + '\n')
   report(url)
   fs.appendFileSync(process.env.GITHUB_ENV, 'PR_URL=' + url + '\n')
 }
