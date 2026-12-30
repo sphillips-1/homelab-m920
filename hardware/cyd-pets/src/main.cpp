@@ -19,6 +19,7 @@ struct BoardProfile {
 #if defined(CYD_SERVICES)
 constexpr BoardProfile board{"M920 Services", "m920-services", "M920-Services-Setup", "SERVICES"};
 long uptimeSeconds = -1;
+int codexFiveHour = -1, codexWeekly = -1;
 #elif defined(CYD_PET_CAT)
 constexpr BoardProfile board{"M920 Storage", "m920-storage", "M920-Storage-Setup", "STORAGE"};
 #else
@@ -69,6 +70,10 @@ bool fetchStatus() {
   data.unhealthy = doc["containers"]["unhealthy"] | -1;
 #ifdef CYD_SERVICES
   uptimeSeconds = doc["uptime"] | -1L;
+  int five = doc["codex"]["five_hour"] | -1;
+  int week = doc["codex"]["weekly"] | -1;
+  codexFiveHour = five >= 0 && five <= 100 ? five : -1;
+  codexWeekly = week >= 0 && week <= 100 ? week : -1;
 #endif
   Serial.printf("M920 %s portrait-r2 sample %lu CPU %.1f media %.1f\n", board.page,
                 (unsigned long)stamp, data.cpu, data.media);
@@ -109,8 +114,8 @@ void render() {
 #if defined(CYD_SERVICES)
   bool valid = data.running >= 0 && data.total >= data.running;
   serviceRow(61, "RUNNING", valid ? String(data.running) + "/" + String(data.total) : String("--"), accent);
-  serviceRow(115, "NOT RUNNING", valid ? String(data.total - data.running) : String("--"));
-  serviceRow(169, "UNHEALTHY", data.unhealthy < 0 ? String("--") : String(data.unhealthy),
+  serviceRow(104, "NOT RUNNING", valid ? String(data.total - data.running) : String("--"));
+  serviceRow(147, "UNHEALTHY", data.unhealthy < 0 ? String("--") : String(data.unhealthy),
              data.unhealthy > 0 ? TFT_RED : TFT_WHITE);
   String uptime = "--";
   if (online && uptimeSeconds >= 0) {
@@ -118,7 +123,12 @@ void render() {
         ? String(uptimeSeconds / 86400) + "d " + String(uptimeSeconds / 3600 % 24) + "h"
         : String(uptimeSeconds / 3600) + "h " + String(uptimeSeconds / 60 % 60) + "m";
   }
-  serviceRow(223, "UPTIME", uptime);
+  serviceRow(190, "UPTIME", uptime);
+  tft.setTextColor(accent, bg);
+  String five = online && codexFiveHour >= 0 ? String(codexFiveHour) + "%" : "--";
+  String week = online && codexWeekly >= 0 ? String(codexWeekly) + "%" : "--";
+  tft.drawString("CODEX 5h left  " + five, 14, 234, 2);
+  tft.drawString("CODEX week left  " + week, 14, 255, 2);
   if (online) Serial.printf("Services rendered %d/%d unhealthy %d uptime %ld\n",
                             data.running, data.total, data.unhealthy, uptimeSeconds);
 #elif defined(CYD_PET_CAT)
