@@ -5,6 +5,11 @@ REPO_DIR="/opt/homelab"
 DEPLOY_STATE_DIR="/srv/homelab/appdata/deployment"
 LOCK_FILE="/run/lock/homelab-deploy.lock"
 TARGET_SHA="${1:-}"
+KING_USAGE_KEY=""
+if [[ ${2:-} == --king-usage-key ]]; then
+    IFS= read -r KING_USAGE_KEY
+    [[ $KING_USAGE_KEY =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid King usage key' >&2; exit 1; }
+fi
 PREVIOUS_SHA=""
 CHECKED_OUT_TARGET=false
 
@@ -88,6 +93,24 @@ trap rollback ERR
 log "Checking out ${TARGET_SHA}"
 git_repo checkout --detach --force "${TARGET_SHA}"
 CHECKED_OUT_TARGET=true
+
+if [[ -n $KING_USAGE_KEY ]]; then
+    usage_dir=/srv/homelab/appdata/esp32-monitor
+    install -d -m 0700 -o sean "$usage_dir"
+    usage_tmp=$(mktemp "$usage_dir/.king-usage.XXXXXX")
+    printf '%s\n' "$KING_USAGE_KEY" > "$usage_tmp"
+    chown sean "$usage_tmp"
+    mv -f "$usage_tmp" "$usage_dir/king-usage.key"
+fi
+
+if grep -Eq '^(services/esp32-monitor/|scripts/install-esp32-monitor.sh)' <<<"$changed_files" ||
+   ! runuser -u sean -- env XDG_RUNTIME_DIR="/run/user/$(id -u sean)" systemctl --user is-active --quiet esp32-monitor.service ||
+   [[ -n ${KING_USAGE_KEY:-} ]]; then
+    log "Installing the ESP32 status feed"
+    runuser -u sean -- env XDG_RUNTIME_DIR="/run/user/$(id -u sean)" \
+        bash "$REPO_DIR/scripts/install-esp32-monitor.sh"
+fi
+unset KING_USAGE_KEY
 
 if [[ -f "${REPO_DIR}/scripts/configure-jellyfin-host.sh" ]]; then
     log "Configuring Jellyfin host-specific LAN and GPU values"

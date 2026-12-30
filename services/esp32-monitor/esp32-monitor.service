@@ -1,0 +1,13 @@
+[Unit]
+Description=ESP32 read-only homelab status feed
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/homelab/services/esp32-monitor/monitor.py
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target

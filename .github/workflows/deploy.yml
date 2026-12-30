@@ -32,7 +32,20 @@ jobs:
       - name: Report canonical checkout status
         run: git -C /opt/homelab status --short
       - name: Deploy exact main commit
-        run: sudo --non-interactive /usr/local/sbin/homelab-deploy "${{ github.sha }}"
+        env:
+          KING_USAGE_KEY: ${{ secrets.KING_USAGE_KEY }}
+        run: |
+          set -euo pipefail
+          deploy=/usr/local/sbin/homelab-deploy
+          if [[ -n "$KING_USAGE_KEY" ]] && ! grep -q -- '--king-usage-key' "$deploy"; then
+            # Install the updated helper first, then provision through that helper.
+            sudo --non-interactive "$deploy" "${{ github.sha }}"
+          fi
+          if [[ -n "$KING_USAGE_KEY" ]]; then
+            printf '%s\n' "$KING_USAGE_KEY" | sudo --non-interactive "$deploy" "${{ github.sha }}" --king-usage-key
+          else
+            sudo --non-interactive "$deploy" "${{ github.sha }}"
+          fi
       - name: Enroll Jellyfin in Tailscale
         env:
           JELLYFIN_TAILSCALE_AUTH_KEY: ${{ secrets.JELLYFIN_TAILSCALE_AUTH_KEY }}
