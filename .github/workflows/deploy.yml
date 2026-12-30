@@ -33,7 +33,7 @@ jobs:
         run: git -C /opt/homelab status --short
       - name: Deploy exact main commit
         env:
-          KING_USAGE_KEY: ${{ secrets.KING_USAGE_KEY }}
+          KING_USAGE_KEY: ${{ secrets.CYD_KING_USAGE_KEY }}
         run: |
           set -euo pipefail
           deploy=/usr/local/sbin/homelab-deploy

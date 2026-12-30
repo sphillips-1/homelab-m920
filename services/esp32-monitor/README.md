@@ -8,9 +8,9 @@ session logs from the M920's Codex Remote and Happy Coder homes when accessible.
 It also accepts the King's Windows source for 90 seconds after each signed update.
 
 To enable the Windows source, privately set the GitHub Actions secret
-`KING_USAGE_KEY` to the output of `python scripts/send-king-usage.py --print-key`
+`CYD_KING_USAGE_KEY` to the output of `python scripts/send-king-usage.py --print-key`
 on the Windows machine that runs the King sender. This output is a secret. Pipe
-it directly into `gh secret set KING_USAGE_KEY` in the repository, avoiding logs.
+it directly into `gh secret set CYD_KING_USAGE_KEY` in the repository, avoiding logs.
 The deployment workflow installs it in the private M920 appdata directory.
 The first deployment must update the installed deploy helper before it can accept
 the key. Run the workflow again after that update.
