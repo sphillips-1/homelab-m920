@@ -1,0 +1,32 @@
+name: Check M920 merge approval
+on:
+  workflow_call:
+    outputs:
+      merged:
+        value: ${{ jobs.route.outputs.merged }}
+      app:
+        value: ${{ jobs.route.outputs.app }}
+
+jobs:
+  route:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      merged: ${{ steps.route.outputs.merged }}
+      app: ${{ steps.route.outputs.app }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: node --test tests/upstream-apps.test.cjs
+      - id: route
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/classify-app-deploy.cjs

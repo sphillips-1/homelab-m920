@@ -21,14 +21,60 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/validate-release.yml
 
+  route:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/m920-approval.yml
+
+  deploy-app:
+    needs: [validate, route]
+    if: needs.route.outputs.app != ''
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 45
+    permissions: {}
+    steps:
+      - name: Deploy reviewed image and verify running pin
+        env:
+          APP: ${{ needs.route.outputs.app }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          cd /opt/homelab
+          if [[ "$(git rev-parse HEAD)" != "$BEFORE" ]]; then
+            echo "::error::Server baseline differs. Review and run Deploy manually."
+            exit 1
+          fi
+          sudo --non-interactive /usr/local/sbin/homelab-deploy "$GITHUB_SHA"
+          case "$APP" in
+            holyarrs) container=holyarrs-holyarrs-1 ;;
+            jellyfin|audiobookshelf) container="$APP" ;;
+            *) exit 1 ;;
+          esac
+          expected=$(awk '$1 == "image:" {print $2; exit}' "services/$APP/compose.yml")
+          [[ "$expected" == *@sha256:* ]]
+          [[ "$(docker inspect --format '{{.Config.Image}}' "$container")" == "$expected" ]]
+          [[ "$(docker inspect --format '{{.State.Running}}' "$container")" == true ]]
+
   deploy-containers:
-    needs: validate
+    needs: [validate, route]
+    if: needs.route.outputs.app == ''
     # Add the `m920` label to the existing runner so this cannot land on another
     # self-hosted machine if more runners are registered later.
     runs-on: [self-hosted, linux, x64, m920]
-    environment: infrastructure
+    environment: ${{ needs.route.outputs.merged == 'true' && 'm920-merged' || 'infrastructure' }}
     timeout-minutes: 45
     steps:
+      - name: Confirm previously deployed revision
+        if: needs.route.outputs.merged == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$(git -C /opt/homelab rev-parse HEAD)" != "$BEFORE" ]]; then
+            echo "::error::Server baseline differs. Review and run Deploy manually."
+            exit 1
+          fi
       - name: Report canonical checkout status
         run: git -C /opt/homelab status --short
       - name: Deploy exact main commit
@@ -81,6 +127,7 @@ jobs:
           FOLIO_NOTIFICATIONS: ${{ secrets.FOLIO_NOTIFICATIONS }}
           FOLIO_ABS_SCAN_URL: ${{ vars.FOLIO_ABS_SCAN_URL }}
           FOLIO_ABS_SCAN_TOKEN: ${{ secrets.FOLIO_ABS_SCAN_TOKEN }}
+          PRESERVE_HARDCOVER: ${{ needs.route.outputs.merged }}
           FOLIO_HARDCOVER_TOKEN: ${{ secrets.FOLIO_HARDCOVER_TOKEN }}
           FOLIO_HOLYARRS_MEDIA: ${{ vars.FOLIO_HOLYARRS_MEDIA || 'true' }}
           FOLIO_HOLYARRS_MEDIA_PATH: ${{ vars.FOLIO_HOLYARRS_MEDIA_PATH }}
@@ -89,7 +136,7 @@ jobs:
 
   notify-app-updates:
     if: always() && github.event_name == 'push'
-    needs: [validate, deploy-containers]
+    needs: [validate, route, deploy-containers, deploy-app]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -101,5 +148,5 @@ jobs:
           WEBHOOK: ${{ secrets.DISCORD_APP_UPDATES_WEBHOOK }}
           BEFORE: ${{ github.event.before }}
           VALIDATION: ${{ needs.validate.result }}
-          DEPLOYMENT: ${{ needs.deploy-containers.result }}
+          DEPLOYMENT: ${{ needs.route.outputs.app != '' && needs.deploy-app.result || needs.deploy-containers.result }}
         run: node scripts/notify-app-update.cjs

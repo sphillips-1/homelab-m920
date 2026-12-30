@@ -39,8 +39,29 @@ setup and verification.
 
 ## Deploy and verify
 
-A documentation-only push to main also triggers Deploy. Check the run for
-the intended commit and the infrastructure approval before reporting a rollout.
+**Merging a PR into main is approval to deploy the reviewed changes.**
+Check the exact Actions run and service health before reporting success.
+Documentation-only pushes also trigger Deploy.
+
+For **Deploy** and **Deploy Codex Remote**, the repository owner's merge
+of a same-repository PR into main is the production approval. GitHub must
+associate the exact push with one merged PR. Its first parent must match
+the previous main SHA and have a successful Deploy run. Merge one at a time
+and wait for completion. The main host release checks the actual checkout
+against that baseline and stops on mismatch. Review drift before running
+a manual Deploy.
+
+The general route uses the m920-merged environment without infrastructure
+secrets. It preserves the running Folio Hardcover token and the existing
+Codex Remote signing key. Use protected manual runs to bootstrap or rotate
+those credentials. The isolated Jellyfin, Audiobookshelf and HolyArrs bot
+image route uses the same host helper and verifies the running pin without
+reprovisioning Folio or Tailscale.
+
+Direct pushes, manual runs, ambiguous merges, missing or unsuccessful
+parent deployments and mixed Terraform changes retain infrastructure review.
+Terraform, device updates, diagnostics and storage maintenance retain their
+own controls. Discord links to unsuccessful app deployments only.
 After cleanup, the seven [retired containers](../services/README.md) and old
 Readest setup containers should be absent. Readest setup jobs now run with
 `--rm`. The stopped `cyd-download` helper can remain. Investigate unexpected
@@ -103,3 +124,7 @@ A schema migration may require restoring matching data with the prior image.
 To onboard another numeric-tag image, extend the workflow matrix, the map in
 scripts/upstream-apps.cjs and the deployment filter in scripts/notify-app-update.cjs.
 Run node --test tests/upstream-apps.test.cjs and actionlint before merging.
+
+New Jellyfin, Audiobookshelf and HolyArrs PR alerts link directly to the PR
+and exact upstream tag. Discord shows up to 3,500 characters of the upstream
+release body when available. Existing PRs are not reannounced.

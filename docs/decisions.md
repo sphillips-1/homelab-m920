@@ -14,3 +14,10 @@ For a new decision, record the constraint, chosen approach, tradeoff and support
 
 Use one PR per app release because schema migrations can prevent image-only
 rollback. Keep production changes in the existing main deployment pipeline.
+
+## Approval by merge
+
+An owner merge authorizes M920 service deployments when the parent revision
+deployed successfully. Use a separate environment for merged releases so
+the shared infrastructure reviewer and secrets stay protected for Terraform,
+manual provisioning and recovery. See the [runbook](deployment-runbook.md).

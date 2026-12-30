@@ -22,7 +22,7 @@ Never commit application databases, media, generated metadata, credentials, or o
 
 ## Change expectations
 
-- Deploy only through GitHub Actions. Do not deploy directly over SSH.
+- Merging a PR into main is approval to deploy its reviewed changes through GitHub Actions. Follow the [deployment runbook](docs/deployment-runbook.md), honor environment gates, and verify completion. Do not deploy directly over SSH.
 
 - Prefer idempotent scripts.
 - Make scripts safe to run more than once where practical.

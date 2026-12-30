@@ -16,9 +16,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  route:
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/m920-approval.yml
+
   deploy:
+    needs: route
     if: github.ref == 'refs/heads/main'
-    environment: infrastructure
+    environment: ${{ needs.route.outputs.merged == 'true' && 'm920-merged' || 'infrastructure' }}
     runs-on: [self-hosted, linux, x64, m920]
     timeout-minutes: 15
     defaults:
@@ -37,7 +45,11 @@ jobs:
             -v /srv/homelab/appdata/codex-remote:/state \
             homelab-codex-remote:local -ec 'install -d -m 0700 -o 1000 -g 1000 /state/home /state/workspace'
           docker run --rm --network none --entrypoint node -v "$PWD:/tests:ro" homelab-codex-remote:local --test /tests/king.test.mjs
+      - name: Check existing display signing key
+        if: needs.route.outputs.merged == 'true'
+        run: docker run --rm --network none --user 0:0 --entrypoint /bin/sh -v /srv/homelab/appdata/codex-remote/home:/state:ro homelab-codex-remote:local -ec 'test -s /state/.king-usage-key'
       - name: Provision the display signing key
+        if: needs.route.outputs.merged != 'true'
         env:
           KING_USAGE_KEY: ${{ secrets.KING_USAGE_KEY }}
         run: |
