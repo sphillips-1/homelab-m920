@@ -22,8 +22,9 @@ Upstream apps manually and verify PR creation, registry access and delivery.
 New app PR notifications include review and release links plus a bounded
 preview. Five Node tests passed. Verify rendering on the next new app PR.
 
-## Approval by merge for app pins
+## M920 merge approval
 
-Nine Node tests and actionlint passed. A read-only replay of Deploy #198
-selected the HolyArrs path. Verify the app job and Discord on the next
-qualifying merge. Other changes still use the infrastructure environment.
+Deploy and Codex Remote share the same owner-merge check. Ten Node tests
+and actionlint passed. Historical replays selected the ordinary route for
+PR #46, the image route for #40 and protected review for #45 after a cancelled
+parent. Verify both workflows and existing service credentials on rollout.

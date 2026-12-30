@@ -93,6 +93,17 @@ FOLIO_QBIT_PASSWORD=$(docker run --rm --network none --user 0:0 \
 export FOLIO_QBIT_PASSWORD
 printf '::add-mask::%s\n' "$FOLIO_QBIT_PASSWORD"
 
+# Merged releases reuse the configured token. Only protected runs rotate it.
+if [[ ${PRESERVE_HARDCOVER:-false} == true ]]; then
+  FOLIO_HARDCOVER_TOKEN=$(docker exec folio-folio-1 printenv FOLIO_HARDCOVER_TOKEN)
+  if [[ -z $FOLIO_HARDCOVER_TOKEN ]]; then
+    echo 'Missing Hardcover configuration. Run protected Deploy to provision it.' >&2
+    exit 1
+  fi
+  printf '::add-mask::%s\n' "$FOLIO_HARDCOVER_TOKEN"
+  export FOLIO_HARDCOVER_TOKEN
+fi
+
 node .github/verify-deployment.mjs preflight
 "${compose[@]}" config --quiet
 docker run --rm --network none --user 0:0 \

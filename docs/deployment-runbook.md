@@ -43,19 +43,25 @@ setup and verification.
 Check the exact Actions run and service health before reporting success.
 Documentation-only pushes also trigger Deploy.
 
-For Jellyfin, Audiobookshelf and HolyArrs, the owner's merge of an Upstream
-apps bot PR is the only approval when the push changes exactly one version
-and digest in its expected Compose file and the parent deployed successfully.
-Merge one at a time. Wait for Deploy to finish before merging another.
-The app job runs the normal host release helper and service checks, then
-checks the running container against the pin. It does not provision secrets,
-enroll Tailscale or redeploy Folio. A host revision mismatch stops deployment.
-Investigate the baseline and use a reviewed manual Deploy for recovery.
+For **Deploy** and **Deploy Codex Remote**, the repository owner's merge
+of a same-repository PR into main is the production approval. GitHub must
+associate the exact push with one merged PR. Its first parent must match
+the previous main SHA and have a successful Deploy run. Merge one at a time
+and wait for completion. The main host release checks the actual checkout
+against that baseline and stops on mismatch. Review drift before running
+a manual Deploy.
 
-Manual runs, mixed changes, missing PR evidence and other updates retain
-the infrastructure environment review. Respect that gate. A merge authorizes
-the rollout but does not establish that it succeeded. Discord includes the
-Actions link on unsuccessful app deployments and omits it on success.
+The general route uses the m920-merged environment without infrastructure
+secrets. It preserves the running Folio Hardcover token and the existing
+Codex Remote signing key. Use protected manual runs to bootstrap or rotate
+those credentials. The isolated Jellyfin, Audiobookshelf and HolyArrs bot
+image route uses the same host helper and verifies the running pin without
+reprovisioning Folio or Tailscale.
+
+Direct pushes, manual runs, ambiguous merges, missing or unsuccessful
+parent deployments and mixed Terraform changes retain infrastructure review.
+Terraform, device updates, diagnostics and storage maintenance retain their
+own controls. Discord links to unsuccessful app deployments only.
 After cleanup, the seven [retired containers](../services/README.md) and old
 Readest setup containers should be absent. Readest setup jobs now run with
 `--rm`. The stopped `cyd-download` helper can remain. Investigate unexpected

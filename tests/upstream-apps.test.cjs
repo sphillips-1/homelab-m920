@@ -81,3 +81,18 @@ test('deployment run link only on unsuccessful results', () => {
   assert.equal(payload(env, summary).content, 'Jellyfin')
   assert.match(payload({...env, DEPLOYMENT:'failure'}, summary).content, /actions\/runs\/123/)
 })
+
+test('owner merges cover service, workflow and documentation changes', () => {
+  const {approved} = require('../scripts/classify-app-deploy.cjs')
+  const pr = {merge_commit_sha:'abc', merged_at:'today', base:{ref:'main'},
+    head:{repo:{full_name:'owner/repo'}}, merged_by:{login:'owner'}}
+  const check = (changes, paths=['README.md','services/codex-remote/compose.yml','.github/workflows/deploy.yml']) =>
+    approved({...pr,...changes}, 'owner/repo', 'abc', paths)
+  assert.equal(check({}), true)
+  assert.equal(check({merged_at:null}), false)
+  assert.equal(check({merged_by:{login:'other'}}), false)
+  assert.equal(check({head:{repo:{full_name:'fork/repo'}}}), false)
+  assert.equal(check({merge_commit_sha:'other'}), false)
+  assert.equal(check({}, ['README.md','terraform/main.tf']), false)
+  assert.equal(check({}, ['scripts/apply-authentik-blueprint.sh']), false)
+})

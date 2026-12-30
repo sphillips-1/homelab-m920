@@ -17,7 +17,7 @@ rollback. Keep production changes in the existing main deployment pipeline.
 
 ## Approval by merge
 
-Keep the infrastructure reviewer for broad rollouts. An owner merge of a
-verified, isolated upstream image pin authorizes the standard host helper
-without access to infrastructure environment secrets. Require a successful
-parent rollout to avoid carrying unrelated pending changes into production.
+An owner merge authorizes M920 service deployments when the parent revision
+deployed successfully. Use a separate environment for merged releases so
+the shared infrastructure reviewer and secrets stay protected for Terraform,
+manual provisioning and recovery. See the [runbook](deployment-runbook.md).

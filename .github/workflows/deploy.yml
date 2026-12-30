@@ -22,26 +22,11 @@ jobs:
     uses: ./.github/workflows/validate-release.yml
 
   route:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
       pull-requests: read
-    outputs:
-      app: ${{ steps.route.outputs.app }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - run: node --test tests/upstream-apps.test.cjs
-      - id: route
-        if: github.event_name == 'push'
-        env:
-          BEFORE: ${{ github.event.before }}
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/classify-app-deploy.cjs
+    uses: ./.github/workflows/m920-approval.yml
 
   deploy-app:
     needs: [validate, route]
@@ -78,9 +63,18 @@ jobs:
     # Add the `m920` label to the existing runner so this cannot land on another
     # self-hosted machine if more runners are registered later.
     runs-on: [self-hosted, linux, x64, m920]
-    environment: infrastructure
+    environment: ${{ needs.route.outputs.merged == 'true' && 'm920-merged' || 'infrastructure' }}
     timeout-minutes: 45
     steps:
+      - name: Confirm previously deployed revision
+        if: needs.route.outputs.merged == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$(git -C /opt/homelab rev-parse HEAD)" != "$BEFORE" ]]; then
+            echo "::error::Server baseline differs. Review and run Deploy manually."
+            exit 1
+          fi
       - name: Report canonical checkout status
         run: git -C /opt/homelab status --short
       - name: Deploy exact main commit
@@ -133,6 +127,7 @@ jobs:
           FOLIO_NOTIFICATIONS: ${{ secrets.FOLIO_NOTIFICATIONS }}
           FOLIO_ABS_SCAN_URL: ${{ vars.FOLIO_ABS_SCAN_URL }}
           FOLIO_ABS_SCAN_TOKEN: ${{ secrets.FOLIO_ABS_SCAN_TOKEN }}
+          PRESERVE_HARDCOVER: ${{ needs.route.outputs.merged }}
           FOLIO_HARDCOVER_TOKEN: ${{ secrets.FOLIO_HARDCOVER_TOKEN }}
           FOLIO_HOLYARRS_MEDIA: ${{ vars.FOLIO_HOLYARRS_MEDIA || 'true' }}
           FOLIO_HOLYARRS_MEDIA_PATH: ${{ vars.FOLIO_HOLYARRS_MEDIA_PATH }}
