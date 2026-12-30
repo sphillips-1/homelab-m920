@@ -66,5 +66,5 @@ function check(app, run = (cmd, ...args) => execFileSync(cmd, args, {encoding:'u
   fs.appendFileSync(process.env.GITHUB_ENV, 'PR_URL=' + url + '\n')
 }
 
-module.exports = {plan, update}
+module.exports = {apps, plan, update}
 if (require.main === module) check(process.argv[2])

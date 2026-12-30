@@ -2,6 +2,8 @@
 
 Infrastructure-as-code for the Lenovo ThinkCentre M920Q that serves as the primary Homelab server.
 
+Merging a PR into main approves deployment of its reviewed changes. See the [deployment runbook](docs/deployment-runbook.md) for automatic app updates and protected infrastructure reviews.
+
 ## Architecture
 
 The M920Q runs Debian 13 with Docker and Tailscale.

@@ -19,7 +19,7 @@ function message(env = process.env) {
 
 const names = {jellyfin:'Jellyfin', audiobookshelf:'Audiobookshelf', holyarrs:'HolyArrs'}
 
-function payload(env) {
+function payload(env, summarize = message) {
   const allowed_mentions = {parse:[]}
   if (env.APP && env.RESULT === 'success' && env.PR_URL && env.RELEASE_URL) {
     const title = env.UPDATE.replace(/^\S+/, names[env.APP])
@@ -34,8 +34,9 @@ function payload(env) {
     const embeds = notes ? [{title:'Release notes', url:env.RELEASE_URL, description:notes}] : []
     return {content, embeds, allowed_mentions}
   }
-  const summary = message(env)
+  const summary = summarize(env)
   if (!summary) return null
+  if (!env.APP && env.VALIDATION === 'success' && env.DEPLOYMENT === 'success') return {content:summary, allowed_mentions}
   const content = summary + '\n' + env.GITHUB_SERVER_URL + '/' + env.GITHUB_REPOSITORY + '/actions/runs/' + env.GITHUB_RUN_ID
   return {content, allowed_mentions}
 }

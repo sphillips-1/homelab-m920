@@ -14,3 +14,10 @@ For a new decision, record the constraint, chosen approach, tradeoff and support
 
 Use one PR per app release because schema migrations can prevent image-only
 rollback. Keep production changes in the existing main deployment pipeline.
+
+## Approval by merge
+
+Keep the infrastructure reviewer for broad rollouts. An owner merge of a
+verified, isolated upstream image pin authorizes the standard host helper
+without access to infrastructure environment secrets. Require a successful
+parent rollout to avoid carrying unrelated pending changes into production.

@@ -50,3 +50,34 @@ test('empty, long and unchanged releases', () => {
   assert.equal(payload({...input, PR_URL:''}), null)
   assert.match(payload({...input, RESULT:'failure'}).content, /check failure/)
 })
+
+const {eligible} = require('../scripts/classify-app-deploy.cjs')
+const {apps} = require('../scripts/upstream-apps.cjs')
+for (const [app, [, image]] of Object.entries(apps)) {
+  test('only an isolated owner-merged upgrade qualifies for ' + app, () => {
+    const repo = 'owner/repo'
+    const pr = {merge_commit_sha:'sha', merged_at:'today', base:{ref:'main'},
+      head:{ref:'codex/upstream-' + app + '-2.0.0', repo:{full_name:repo}},
+      user:{login:'github-actions[bot]'}, merged_by:{login:'owner'}}
+    const file = 'services/' + app + '/compose.yml'
+    const before = '    image: ' + image + ':1.0.0@' + digest + '\n'
+    const after = before.replace('1.0.0', '2.0.0').replace(digest,'sha256:' + 'b'.repeat(64))
+    const check = (metadata, source=before, target=after) =>
+      eligible({...pr,...metadata}, repo, 'sha', file, source, target)
+    assert.equal(check({}), app)
+    assert.equal(check({merged_by:{login:'other'}}), '')
+    assert.equal(check({user:{login:'owner'}}), '')
+    assert.equal(check({merge_commit_sha:'other'}), '')
+    assert.equal(check({}, before, after + '    privileged: true\n'), '')
+    assert.equal(check({}, before.replace('1.0.0','3.0.0')), '')
+    assert.equal(check({}, before, after.split('@')[0] + '\n'), '')
+  })
+}
+
+test('deployment run link only on unsuccessful results', () => {
+  const env = {VALIDATION:'success', DEPLOYMENT:'success', GITHUB_SERVER_URL:'https://github.com',
+    GITHUB_REPOSITORY:'owner/repo', GITHUB_RUN_ID:'123'}
+  const summary = () => 'Jellyfin'
+  assert.equal(payload(env, summary).content, 'Jellyfin')
+  assert.match(payload({...env, DEPLOYMENT:'failure'}, summary).content, /actions\/runs\/123/)
+})

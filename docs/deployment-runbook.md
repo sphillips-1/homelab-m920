@@ -39,8 +39,23 @@ setup and verification.
 
 ## Deploy and verify
 
-A documentation-only push to main also triggers Deploy. Check the run for
-the intended commit and the infrastructure approval before reporting a rollout.
+**Merging a PR into main is approval to deploy the reviewed changes.**
+Check the exact Actions run and service health before reporting success.
+Documentation-only pushes also trigger Deploy.
+
+For Jellyfin, Audiobookshelf and HolyArrs, the owner's merge of an Upstream
+apps bot PR is the only approval when the push changes exactly one version
+and digest in its expected Compose file and the parent deployed successfully.
+Merge one at a time. Wait for Deploy to finish before merging another.
+The app job runs the normal host release helper and service checks, then
+checks the running container against the pin. It does not provision secrets,
+enroll Tailscale or redeploy Folio. A host revision mismatch stops deployment.
+Investigate the baseline and use a reviewed manual Deploy for recovery.
+
+Manual runs, mixed changes, missing PR evidence and other updates retain
+the infrastructure environment review. Respect that gate. A merge authorizes
+the rollout but does not establish that it succeeded. Discord includes the
+Actions link on unsuccessful app deployments and omits it on success.
 After cleanup, the seven [retired containers](../services/README.md) and old
 Readest setup containers should be absent. Readest setup jobs now run with
 `--rm`. The stopped `cyd-download` helper can remain. Investigate unexpected
