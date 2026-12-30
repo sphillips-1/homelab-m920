@@ -103,9 +103,10 @@ if [[ -n $KING_USAGE_KEY ]]; then
     mv -f "$usage_tmp" "$usage_dir/king-usage.key"
 fi
 
-if grep -Eq '^(services/esp32-monitor/|scripts/install-esp32-monitor.sh)' <<<"$changed_files" ||
-   ! runuser -u sean -- env XDG_RUNTIME_DIR="/run/user/$(id -u sean)" systemctl --user is-active --quiet esp32-monitor.service ||
-   [[ -n ${KING_USAGE_KEY:-} ]]; then
+if [[ -f "$REPO_DIR/services/esp32-monitor/monitor.py" ]] &&
+   { grep -Eq '^(services/esp32-monitor/|scripts/install-esp32-monitor.sh)' <<<"$changed_files" ||
+     ! runuser -u sean -- env XDG_RUNTIME_DIR="/run/user/$(id -u sean)" systemctl --user is-active --quiet esp32-monitor.service ||
+     [[ -n ${KING_USAGE_KEY:-} ]]; }; then
     log "Installing the ESP32 status feed"
     runuser -u sean -- env XDG_RUNTIME_DIR="/run/user/$(id -u sean)" \
         bash "$REPO_DIR/scripts/install-esp32-monitor.sh"
