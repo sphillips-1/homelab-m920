@@ -16,7 +16,8 @@ section && /^\[/ {
     found = 1
     print "WebUI\\LocalHostAuth=false"
     print "WebUI\\AuthSubnetWhitelistEnabled=false"
-    print "WebUI\\ServerDomains=video-torrents.shelfgoblin.dev;qbittorrent-video;holyarrs-qbittorrent-video-1;localhost;127.0.0.1"
+    # Quote the semicolon-separated string for the Qt INI reader.
+    print "WebUI\\ServerDomains=\"video-torrents.shelfgoblin.dev;qbittorrent-video;holyarrs-qbittorrent-video-1;localhost;127.0.0.1\""
 }
 END { if (!found) exit 1 }
 ' "$conf" > "$tmp"
