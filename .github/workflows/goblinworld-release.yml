@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Validate and deploy the pinned GoblinWorld release
         env:
-          SOURCE_SHA: 14674feda7d561a70105c1bab6f3f4b8f999b22d
+          SOURCE_SHA: 45a3a94b14802d3442e102760aabb3c6c80ed4e0
         shell: bash
         run: |
           set -euo pipefail
