@@ -49,7 +49,8 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 opener = build_opener(NoRedirect)
-deadline = monotonic() + 60
+# The embedded outpost can take over a minute to reload a new provider.
+deadline = monotonic() + 240
 for path in ('/', '/api/v2/torrents/info'):
     request = Request('http://holyarrs-qbittorrent-video-1:8089' + path, headers={
         'Host': 'video-torrents.shelfgoblin.dev',
