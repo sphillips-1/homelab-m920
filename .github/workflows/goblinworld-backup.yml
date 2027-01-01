@@ -1,0 +1,44 @@
+name: GoblinWorld encrypted backup and restore drill
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: goblinworld-m920-release
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 40
+    steps:
+      - name: Verify pinned source and retain an encrypted private backup
+        env:
+          SOURCE_SHA: af8725c0f1765cb8fc071e28920b8ffa6a4ba0ee
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ $SOURCE_SHA =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/sphillips-1/GoblinWorld/actions/workflows/coverage.yml/runs?head_sha=$SOURCE_SHA&per_page=100" \
+            --jq ".workflow_runs | any(.head_sha == \"$SOURCE_SHA\" and .status == \"completed\" and .conclusion == \"success\")" | grep -qx true
+          work=$(mktemp -d)
+          image="goblinworld-drill:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cleanup() {
+            docker image rm "$image" >/dev/null 2>&1 || true
+            rm -rf -- "$work"
+          }
+          trap cleanup EXIT
+          git clone --quiet --no-checkout https://github.com/sphillips-1/GoblinWorld.git "$work/source"
+          git -C "$work/source" fetch --quiet origin "$SOURCE_SHA"
+          git -C "$work/source" checkout --quiet --detach "$SOURCE_SHA"
+          [[ $(git -C "$work/source" rev-parse HEAD) == "$SOURCE_SHA" ]]
+          docker build --quiet --label "org.opencontainers.image.revision=$SOURCE_SHA" -t "$image" -f "$work/source/deploy/Dockerfile" "$work/source" >/dev/null
+          export GOBLINWORLD_DRILL_IMAGE="$image"
+          if ! bash "$work/source/deploy/recovery-backup.sh" "$SOURCE_SHA" scheduled >"$work/private.log" 2>&1; then
+            echo 'Encrypted backup or isolated restore failed. Inspect privately on the runner.' >&2
+            exit 1
+          fi
+          echo 'Encrypted private backup and isolated restore verified.'
