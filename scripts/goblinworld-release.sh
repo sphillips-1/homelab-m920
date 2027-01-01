@@ -11,8 +11,11 @@ fi
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid source SHA' >&2; exit 1; }
 work=$(mktemp -d)
 scratch="goblinworld-m2-test-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+app="goblinworld-m2-api-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
 started=false
+app_started=false
 cleanup() {
+    if $app_started; then docker rm -f "$app" >/dev/null 2>&1 || true; fi
     if $started; then docker rm -f -v "$scratch" >/dev/null 2>&1 || true; fi
     rm -rf -- "$work"
 }
@@ -40,7 +43,31 @@ if [[ $mode == validate ]]; then
     docker run --rm --network "container:$scratch" \
         -e GOBLINWORLD_DATABASE_URL=postgresql://goblinworld@127.0.0.1:5432/goblinworld \
         -e GOBLINWORLD_RUN_PG_TESTS=1 "$image" python -B -m unittest discover -s tests -v
-    echo "Validated source $sha against isolated PostgreSQL."
+    db=postgresql://goblinworld@127.0.0.1:5432/goblinworld
+    for command in migrate check; do
+        docker run --rm --network "container:$scratch" -e GOBLINWORLD_DATABASE_URL="$db" \
+            "$image" python -B -m goblinworld.schema "$command"
+    done
+    # Exercise a scoped API replacement with the same database. This is an
+    # isolated simulation; no production containers or ports are used.
+    start_api() {
+        docker run -d --name "$app" --network "container:$scratch" \
+            -e GOBLINWORLD_DATABASE_URL="$db" "$image" >/dev/null
+        app_started=true
+        for _ in $(seq 1 30); do
+            if docker exec "$app" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read()" >/dev/null 2>&1; then return 0; fi
+            sleep 1
+        done
+        return 1
+    }
+    start_api
+    docker exec "$app" python -c 'import os; from goblinworld.store import Store; Store(os.environ["GOBLINWORLD_DATABASE_URL"]).enroll("Drill", "king")'
+    docker rm -f "$app" >/dev/null
+    app_started=false
+    start_api
+    docker exec "$app" python -B -m goblinworld.schema check
+    docker exec "$app" python -c 'import os; from goblinworld.store import Store; s=Store(os.environ["GOBLINWORLD_DATABASE_URL"]); c=s.transaction(); db=c.__enter__(); assert db.execute("SELECT count(*) AS n FROM pets WHERE name=?", ("Drill",)).fetchone()["n"] == 1; c.__exit__(None,None,None)'
+    echo "Validated source $sha, migration and scoped API replacement against isolated PostgreSQL."
     exit 0
 fi
 
