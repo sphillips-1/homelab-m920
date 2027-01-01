@@ -1,0 +1,35 @@
+name: GoblinWorld private recovery baseline
+on:
+  push:
+    branches: [deploy/goblinworld]
+    paths: [.github/workflows/goblinworld-recovery.yml]
+permissions:
+  contents: read
+concurrency:
+  group: goblinworld-m920-release
+  cancel-in-progress: false
+jobs:
+  recovery:
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 20
+    steps:
+      - name: Verify and retain the private recovery baseline
+        shell: bash
+        env:
+          SOURCE_SHA: d6723f8c7006c0209f964ad254e2435ef4cb4741
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ $SOURCE_SHA =~ ^[0-9a-f]{40}$ ]]
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --quiet --depth 1 --branch main https://github.com/sphillips-1/GoblinWorld.git "$work/source"
+          test "$(git -C "$work/source" rev-parse HEAD)" = "$SOURCE_SHA"
+          # Keep raw database and restore diagnostics out of this public repository's logs.
+          if bash "$work/source/deploy/recovery-backup.sh" "$SOURCE_SHA" >"$work/private.log" 2>&1; then
+            echo "Isolated restore and integration tests passed. Private release recovery-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT} created."
+          else
+            grep -E '^RECOVERY_STAGE (source-snapshot|isolated-restore|integration-tests|encrypt-and-retain)$' "$work/private.log" | tail -1 || true
+            echo 'Recovery baseline failed. No raw diagnostics are published.' >&2
+            exit 1
+          fi

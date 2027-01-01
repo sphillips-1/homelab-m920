@@ -1,0 +1,55 @@
+name: GoblinWorld scoped release
+on:
+  push:
+    branches: [deploy/goblinworld, codex/goblinworld-m2-release]
+    paths:
+      - .github/workflows/goblinworld-release.yml
+      - scripts/goblinworld-release.sh
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [validate, release, rollback]
+        default: validate
+      rollback_sha:
+        description: Exact previously released compatible GoblinWorld SHA (rollback only)
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: goblinworld-m920-release
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: af8725c0f1765cb8fc071e28920b8ffa6a4ba0ee
+  RELEASE_OPERATION: release
+  RELEASE_ROLLBACK_SHA: ""
+jobs:
+  validate:
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate exact source in isolated PostgreSQL
+        env:
+          OPERATION: ${{ inputs.operation || (github.ref == 'refs/heads/deploy/goblinworld' && 'release') || 'validate' }}
+          ROLLBACK_SHA: ${{ inputs.rollback_sha || env.RELEASE_ROLLBACK_SHA }}
+        run: bash scripts/goblinworld-release.sh validate
+  production:
+    if: github.ref == 'refs/heads/deploy/goblinworld' && ((github.event_name == 'push') || (github.event_name == 'workflow_dispatch' && (inputs.operation == 'release' || inputs.operation == 'rollback')))
+    needs: validate
+    environment: goblinworld-production
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require protected environment and release scoped service
+        env:
+          OPERATION: ${{ inputs.operation || env.RELEASE_OPERATION }}
+          ROLLBACK_SHA: ${{ inputs.rollback_sha || env.RELEASE_ROLLBACK_SHA }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPOSITORY/environments/goblinworld-production" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length' | grep -qx '[1-9][0-9]*'
+          bash scripts/goblinworld-release.sh "$OPERATION"
