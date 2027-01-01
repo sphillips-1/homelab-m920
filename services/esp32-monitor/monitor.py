@@ -8,7 +8,7 @@ import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from codex_usage import latest
+from codex_usage import latest, live_limits
 
 
 def cpu_times():
@@ -52,6 +52,7 @@ def collect(previous):
 snapshot = None
 lock = threading.Lock()
 usage_push = None
+live_usage = None
 key_file = Path('/srv/homelab/appdata/esp32-monitor/king-usage.key')
 
 
@@ -78,6 +79,16 @@ def accept_usage(body, signature, key, now):
     return None
 
 
+def poll_live_usage():
+    global live_usage
+    while True:
+        values = live_limits()
+        if values is not None and any(value >= 0 for value in values):
+            with lock:
+                live_usage = (time.monotonic(), values)
+        time.sleep(45)
+
+
 def sample():
     global snapshot
     previous = cpu_times()
@@ -85,15 +96,19 @@ def sample():
         time.sleep(5)
         try:
             previous, result = collect(previous)
-            # Read only allowance fields from Codex session logs. Never return log content.
-            roots = [Path.home() / '.codex/sessions',
-                     Path('/srv/homelab/appdata/codex-remote/home/.codex/sessions'),
-                     Path('/srv/homelab/appdata/happy-coder/home/.codex/sessions')]
-            five_hour, weekly = latest(roots, time.time())
             with lock:
                 pushed = usage_push
-            if pushed and 0 <= time.time() - pushed[0] < 90:
+                live = live_usage
+            if live and 0 <= time.monotonic() - live[0] < 90:
+                five_hour, weekly = live[1]
+            elif pushed and 0 <= time.time() - pushed[0] < 90:
                 five_hour, weekly = pushed[1]
+            else:
+                # Read only allowance fields. Never return session content.
+                roots = [Path.home() / '.codex/sessions',
+                         Path('/srv/homelab/appdata/codex-remote/home/.codex/sessions'),
+                         Path('/srv/homelab/appdata/happy-coder/home/.codex/sessions')]
+                five_hour, weekly = latest(roots, time.time())
             result['codex'] = {'five_hour': five_hour, 'weekly': weekly}
             with lock:
                 snapshot = result
@@ -144,5 +159,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
+    threading.Thread(target=poll_live_usage, daemon=True).start()
     threading.Thread(target=sample, daemon=True).start()
     ThreadingHTTPServer((os.environ.get('MONITOR_BIND', '192.168.4.27'), 8091), Handler).serve_forever()
