@@ -1,0 +1,43 @@
+name: GoblinWorld scoped release
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact GoblinWorld main commit
+        required: true
+        type: string
+      operation:
+        type: choice
+        options: [release, rollback, validate]
+        default: release
+permissions:
+  contents: read
+concurrency:
+  group: goblinworld-m920-release
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate exact source in isolated PostgreSQL
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          OPERATION: ${{ inputs.operation }}
+          ROLLBACK_SHA: ${{ inputs.source_sha }}
+        run: bash scripts/goblinworld-release.sh validate
+  production:
+    if: github.ref == 'refs/heads/main' && (inputs.operation == 'release' || inputs.operation == 'rollback')
+    needs: validate
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Release scoped service
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          OPERATION: ${{ inputs.operation }}
+          ROLLBACK_SHA: ${{ inputs.source_sha }}
+        run: bash scripts/goblinworld-release.sh "$OPERATION"
