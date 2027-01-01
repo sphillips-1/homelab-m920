@@ -2,10 +2,13 @@
 
 ## Codex allowance on the M920 CYD
 
-The M920 Services screen shows the remaining five-hour and weekly percentages used by
-the King. Missing or expired windows show `--`. The feed can read local Codex
-session logs from the M920's Codex Remote and Happy Coder homes when accessible.
-It also accepts the King's Windows source for 90 seconds after each signed update.
+The M920 Services screen shows the remaining five-hour and weekly percentages.
+Missing or expired windows show `--`. Every 45 seconds the feed queries the
+signed-in Codex Remote CLI through the existing Docker access of the monitor
+user. Only allowance fields are returned to the display. The query runs in a
+separate thread with a timeout so host metrics continue updating if it fails.
+If the live result is unavailable for 90 seconds, the feed falls back to a
+recent signed Windows update, then to accessible local session logs.
 
 To enable the Windows source, privately set the GitHub Actions secret
 `CYD_KING_USAGE_KEY` to the output of `python scripts/send-king-usage.py --print-key`

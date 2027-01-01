@@ -1,5 +1,13 @@
 # Session handoff
 
+## 2027-01-01 · CYD Codex usage
+
+The desk CYD feed returned an unavailable five-hour window from stale session
+logs. The feed now queries the signed-in Codex Remote CLI every 45 seconds,
+with a bounded timeout and the existing sources as fallback. Five usage tests
+passed. A read-only query on M920 returned valid five-hour and weekly values.
+Verify the live status endpoint after the Deploy workflow completes.
+
 ## 2026-12-21 · HolyArrs SSO
 
 Based on 6a0d821. The LAN launcher reached Authentik, while the raw public
