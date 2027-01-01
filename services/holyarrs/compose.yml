@@ -52,8 +52,6 @@ services:
       UMASK: "027"
       TZ: America/New_York
       WEBUI_PORT: "8088"
-    ports:
-      - "${VIDEO_LAN_IP:-192.168.4.27}:8088:8088"
     volumes:
       - /srv/homelab/appdata/qbittorrent-video:/config
       - ./init:/custom-cont-init.d:ro
@@ -67,6 +65,15 @@ services:
       start_period: 30s
     networks:
       - homelab
+
+  video-gateway:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    network_mode: service:qbittorrent-video
+    depends_on:
+      - qbittorrent-video
+    volumes:
+      - ./video-gateway.conf:/etc/nginx/conf.d/default.conf:ro
 
 networks:
   homelab:

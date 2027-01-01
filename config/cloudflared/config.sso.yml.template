@@ -29,6 +29,8 @@ ingress:
     service: http://authentik-server:9000
   - hostname: torrents.__DOMAIN__
     service: http://m920-qbittorrent:8091
+  - hostname: video-torrents.__DOMAIN__
+    service: http://holyarrs-qbittorrent-video-1:8089
   - hostname: auth.__DOMAIN__
     service: http://authentik-server:9000
   - service: http_status:404

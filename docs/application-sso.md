@@ -17,6 +17,12 @@ and application access require explicit `torrent-users` membership. Standard
 invitations do not grant this group. Approved users share full instance control.
 See `services/qbittorrent-m920/README.md` for storage and deployment details.
 
+`video-torrents.shelfgoblin.dev` opens the separate HolyArrs video downloader
+through an Authentik-protected gateway. The same `torrent-users` group controls
+access. The downloader's authenticated API remains available on the private
+Docker network for HolyArrs. No video qBittorrent port is published on the LAN.
+The gateway uses loopback access in the downloader's network namespace.
+
 LAN and Tailscale continue to use host ports 13378 and 8083. Audiobookshelf
 uses OpenID exclusively on every network path; its persisted password hashes
 remain in the database for rollback but password authentication is disabled.

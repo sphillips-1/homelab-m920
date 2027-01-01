@@ -10,5 +10,6 @@ locals {
     readest        = "readest.${var.zone_name}"
     status         = "status.${var.zone_name}"
     qbittorrent    = "torrents.${var.zone_name}"
+    video_torrents = "video-torrents.${var.zone_name}"
   }
 }

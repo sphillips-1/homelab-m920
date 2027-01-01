@@ -208,6 +208,10 @@ if bash "${REPO_DIR}/scripts/check-m920-video-storage.sh"; then
     fi
     VIDEO_LAN_IP="$(sed -n 's/^JELLYFIN_LAN_IP=//p' "${jellyfin_dir}/.env")" \
         docker compose "${holyarrs_compose[@]}" up -d --wait --wait-timeout 120
+      # Reattach the gateway whenever qBittorrent gets a new network namespace.
+      docker compose "${holyarrs_compose[@]}" up -d --force-recreate video-gateway
+      docker exec -i authentik-server ak shell \
+          < "${REPO_DIR}/scripts/reconcile-video-qbittorrent-sso.py"
     docker compose --env-file "${jellyfin_dir}/.env" \
         -f "${jellyfin_dir}/compose.yml" -f "${jellyfin_dir}/compose.video.yml" \
         up -d --remove-orphans --wait --wait-timeout 120
