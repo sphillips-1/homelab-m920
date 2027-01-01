@@ -67,6 +67,7 @@ services:
       - homelab
 
   video-gateway:
+    container_name: holyarrs-video-gateway
     image: nginx:1.28-alpine
     restart: unless-stopped
     network_mode: service:qbittorrent-video

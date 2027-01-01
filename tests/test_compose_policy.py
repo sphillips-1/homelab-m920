@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PORTS = {"codex-remote": (42146, 42146), "audiobookshelf-gateway": (13378, 80), "authentik-server": (9000, 9000),
          "cyd-download": (8784, 8784), "calibre-web": (8083, 8083), "jellyfin": (8096, 8096), "beszel": (8090, 8090),
          "kids": (8092, 8080), "lan-proxy": (80, 8080), "local-ai-ollama": (11434, 11434),
-         "local-ai-webui": (3000, 8080), "jackett": (9117, 9117), "prowlarr": (9696, 9696), "holyarrs-holyarrs-1": (6262, 6262),
-         "holyarrs-qbittorrent-video-1": (8088, 8088)}
+         "local-ai-webui": (3000, 8080), "jackett": (9117, 9117), "prowlarr": (9696, 9696),
+         "holyarrs-holyarrs-1": (6262, 6262)}
 
 
 class ComposePolicyTest(unittest.TestCase):
@@ -71,6 +71,15 @@ class ComposePolicyTest(unittest.TestCase):
         self.assertEqual(service["volumes"][0]["source"], "/srv/homelab/appdata/prowlarr")
         self.assertEqual(service["volumes"][0]["target"], "/config")
         self.assertIn("healthcheck", service)
+
+    def test_video_torrent_gateway_is_private(self):
+        services = self.models["services/holyarrs/compose.yml"]["services"]
+        self.assertFalse(services["qbittorrent-video"].get("ports"))
+        gateway = services["video-gateway"]
+        self.assertFalse(gateway.get("ports"))
+        self.assertEqual(gateway["network_mode"], "service:qbittorrent-video")
+        config = (ROOT / "services/holyarrs/video-gateway.conf").read_text()
+        self.assertIn("auth_request /outpost.goauthentik.io/auth/nginx", config)
 
     def test_monitoring_agent_profile(self):
         model = self.models["services/monitoring/compose.yml"]
