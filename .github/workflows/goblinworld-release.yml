@@ -1,0 +1,37 @@
+name: GoblinWorld scoped release
+on:
+  push:
+    branches: [deploy/goblinworld]
+    paths: [.github/workflows/goblinworld-release.yml]
+permissions:
+  contents: read
+concurrency:
+  group: goblinworld-m920-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: [self-hosted, linux, x64, m920]
+    timeout-minutes: 20
+    steps:
+      - name: Validate and deploy the pinned GoblinWorld release
+        env:
+          SOURCE_SHA: 14674feda7d561a70105c1bab6f3f4b8f999b22d
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --quiet --depth 1 --branch main https://github.com/sphillips-1/GoblinWorld.git "$work/source"
+          test "$(git -C "$work/source" rev-parse HEAD)" = "$SOURCE_SHA"
+          ip -4 addr show | grep -F 'inet 192.168.4.27/' >/dev/null
+          python3 -B "$work/source/deploy/provision.py"
+          envfile="$HOME/.local/share/goblinworld/deploy.env"
+          compose=(docker compose --env-file "$envfile" -f "$work/source/deploy/compose.yml")
+          "${compose[@]}" config --quiet
+          "${compose[@]}" build api
+          "${compose[@]}" up -d --wait --wait-timeout 120 sql
+          "${compose[@]}" run --rm --no-deps -e GOBLINWORLD_RUN_PG_TESTS=1 api python -B -m unittest discover -s tests -v
+          "${compose[@]}" up -d --wait --wait-timeout 120 api
+          curl --fail --silent --show-error http://192.168.4.27:8080/healthz
+          "${compose[@]}" ps
